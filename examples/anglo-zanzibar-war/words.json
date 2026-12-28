@@ -1,0 +1,2614 @@
+{
+  "fps": 24,
+  "duration": 105.0,
+  "totalFrames": 2520,
+  "speechSeconds": 101.26,
+  "wordCount": 289,
+  "finalEnd": 103.95,
+  "shots": [
+    {
+      "id": 1,
+      "a": 0,
+      "b": 237,
+      "tags": [
+        "hook_a",
+        "hook_b"
+      ]
+    },
+    {
+      "id": 2,
+      "a": 237,
+      "b": 429,
+      "tags": [
+        "setting_a"
+      ]
+    },
+    {
+      "id": 3,
+      "a": 429,
+      "b": 628,
+      "tags": [
+        "takeover"
+      ]
+    },
+    {
+      "id": 4,
+      "a": 628,
+      "b": 859,
+      "tags": [
+        "fleet"
+      ]
+    },
+    {
+      "id": 5,
+      "a": 859,
+      "b": 1060,
+      "tags": [
+        "arsenal"
+      ]
+    },
+    {
+      "id": 6,
+      "a": 1060,
+      "b": 1118,
+      "tags": [
+        "note"
+      ]
+    },
+    {
+      "id": 7,
+      "a": 1118,
+      "b": 1336,
+      "tags": [
+        "snap_clock",
+        "snap_fire"
+      ]
+    },
+    {
+      "id": 8,
+      "a": 1336,
+      "b": 1435,
+      "tags": [
+        "backdoor"
+      ]
+    },
+    {
+      "id": 9,
+      "a": 1435,
+      "b": 1680,
+      "tags": [
+        "glasgow_a",
+        "glasgow_b"
+      ]
+    },
+    {
+      "id": 10,
+      "a": 1680,
+      "b": 1904,
+      "tags": [
+        "luckily",
+        "unluckily"
+      ]
+    },
+    {
+      "id": 11,
+      "a": 1904,
+      "b": 1998,
+      "tags": [
+        "analogy"
+      ]
+    },
+    {
+      "id": 12,
+      "a": 1998,
+      "b": 2093,
+      "tags": [
+        "flagdown"
+      ]
+    },
+    {
+      "id": 13,
+      "a": 2093,
+      "b": 2281,
+      "tags": [
+        "consulate"
+      ]
+    },
+    {
+      "id": 14,
+      "a": 2281,
+      "b": 2520,
+      "tags": [
+        "twist_a",
+        "twist_b"
+      ]
+    }
+  ],
+  "beats": [
+    {
+      "shot": 1,
+      "tag": "hook_a",
+      "text": "In 1896, Britain fought a war, sank a navy, and toppled a government \u2014 before their morning tea went cold.",
+      "t0": 0.25,
+      "t1": 7.665,
+      "f0": 6,
+      "f1": 184
+    },
+    {
+      "shot": 1,
+      "tag": "hook_b",
+      "text": "Thirty-eight minutes, start to finish.",
+      "t0": 7.775,
+      "t1": 9.795,
+      "f0": 187,
+      "f1": 235
+    },
+    {
+      "shot": 2,
+      "tag": "setting_a",
+      "text": "August twenty-seventh, Zanzibar. Turquoise water, a timber-balconied waterfront palace, and ambitious prince Khalid bin Barghash.",
+      "t0": 9.993,
+      "t1": 17.846,
+      "f0": 240,
+      "f1": 428
+    },
+    {
+      "shot": 3,
+      "tag": "takeover",
+      "text": "When the pro-British Sultan died, a treaty required London's approval. Khalid skipped the paperwork, seized the palace, and crowned himself Sultan.",
+      "t0": 17.978,
+      "t1": 26.1,
+      "f0": 431,
+      "f1": 626
+    },
+    {
+      "shot": 4,
+      "tag": "fleet",
+      "text": "British consul Basil Cave wasn't amused. By dawn, Admiral Rawson parked five Royal Navy warships outside Khalid's windows: drop your flag by nine, or we fire.",
+      "t0": 26.241,
+      "t1": 35.705,
+      "f0": 630,
+      "f1": 857
+    },
+    {
+      "shot": 5,
+      "tag": "arsenal",
+      "text": "Khalid checked his defenses \u2014 three thousand men, a wooden palace, a bronze cannon, and one yacht, the Glasgow, with Queen Victoria's gift Gatling gun \u2014",
+      "t0": 35.854,
+      "t1": 44.167,
+      "f0": 861,
+      "f1": 1060
+    },
+    {
+      "shot": 6,
+      "tag": "note",
+      "text": "and replied: We do not believe you will shoot.",
+      "t0": 44.228,
+      "t1": 46.501,
+      "f0": 1061,
+      "f1": 1116
+    },
+    {
+      "shot": 7,
+      "tag": "snap_clock",
+      "text": "At nine, the flag stayed up. At nine-oh-two, all five warships fired at once.",
+      "t0": 46.685,
+      "t1": 51.535,
+      "f0": 1120,
+      "f1": 1237
+    },
+    {
+      "shot": 7,
+      "tag": "snap_fire",
+      "text": "Within two minutes, the shore guns were dust and the wooden balconies were blazing.",
+      "t0": 51.641,
+      "t1": 55.637,
+      "f0": 1239,
+      "f1": 1335
+    },
+    {
+      "shot": 8,
+      "tag": "backdoor",
+      "text": "Khalid bolted straight out the back door, leaving his defenders behind.",
+      "t0": 55.76,
+      "t1": 59.719,
+      "f0": 1338,
+      "f1": 1433
+    },
+    {
+      "shot": 9,
+      "tag": "glasgow_a",
+      "text": "At nine-oh-five, little wooden Glasgow shot straight at towering cruiser Saint George.",
+      "t0": 59.86,
+      "t1": 64.364,
+      "f0": 1437,
+      "f1": 1545
+    },
+    {
+      "shot": 9,
+      "tag": "glasgow_b",
+      "text": "Saint George fired once \u2014 sinking Glasgow so fast its masts stayed poking out of the harbor.",
+      "t0": 64.452,
+      "t1": 69.917,
+      "f0": 1547,
+      "f1": 1678
+    },
+    {
+      "shot": 10,
+      "tag": "luckily",
+      "text": "Luckily for Britain, not one sailor died \u2014 just one wounded.",
+      "t0": 70.075,
+      "t1": 73.35,
+      "f0": 1682,
+      "f1": 1760
+    },
+    {
+      "shot": 10,
+      "tag": "unluckily",
+      "text": "Unluckily for Zanzibar, five hundred shells hammered the palace, leaving five hundred defenders dead or injured.",
+      "t0": 73.465,
+      "t1": 79.266,
+      "f0": 1763,
+      "f1": 1902
+    },
+    {
+      "shot": 11,
+      "tag": "analogy",
+      "text": "Like paddling a wooden canoe with a slingshot into five freight trains.",
+      "t0": 79.407,
+      "t1": 83.169,
+      "f0": 1906,
+      "f1": 1996
+    },
+    {
+      "shot": 12,
+      "tag": "flagdown",
+      "text": "At nine-forty, the red flag fell. Thirty-eight minutes flat.",
+      "t0": 83.328,
+      "t1": 87.124,
+      "f0": 2000,
+      "f1": 2091
+    },
+    {
+      "shot": 13,
+      "tag": "consulate",
+      "text": "Khalid sprinted into the German Consulate. With British marines guarding the gate, German sailors literally carried him off the beach in a boat.",
+      "t0": 87.274,
+      "t1": 94.986,
+      "f0": 2095,
+      "f1": 2280
+    },
+    {
+      "shot": 14,
+      "tag": "twist_a",
+      "text": "That afternoon, Britain crowned a new Sultan \u2014 then billed Zanzibar for every cannon shell fired.",
+      "t0": 95.136,
+      "t1": 100.399,
+      "f0": 2283,
+      "f1": 2410
+    },
+    {
+      "shot": 14,
+      "tag": "twist_b",
+      "text": "Shortest war in history, and the loser still paid for the ammo.",
+      "t0": 100.531,
+      "t1": 103.95,
+      "f0": 2413,
+      "f1": 2495
+    }
+  ],
+  "words": [
+    {
+      "word": "In",
+      "t0": 0.25,
+      "t1": 0.42,
+      "f": 6,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "1896,",
+      "t0": 0.42,
+      "t1": 0.761,
+      "f": 10,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "Britain",
+      "t0": 0.761,
+      "t1": 1.358,
+      "f": 18,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "fought",
+      "t0": 1.358,
+      "t1": 1.869,
+      "f": 33,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "a",
+      "t0": 1.869,
+      "t1": 2.04,
+      "f": 45,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "war,",
+      "t0": 2.04,
+      "t1": 2.295,
+      "f": 49,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "sank",
+      "t0": 2.295,
+      "t1": 2.636,
+      "f": 55,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "a",
+      "t0": 2.636,
+      "t1": 2.807,
+      "f": 63,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "navy,",
+      "t0": 2.807,
+      "t1": 3.148,
+      "f": 67,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "and",
+      "t0": 3.148,
+      "t1": 3.403,
+      "f": 76,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "toppled",
+      "t0": 3.403,
+      "t1": 4.0,
+      "f": 82,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "a",
+      "t0": 4.0,
+      "t1": 4.17,
+      "f": 96,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "government",
+      "t0": 4.17,
+      "t1": 5.023,
+      "f": 100,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "\u2014",
+      "t0": 5.023,
+      "t1": 5.193,
+      "f": 121,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "before",
+      "t0": 5.193,
+      "t1": 5.705,
+      "f": 125,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "their",
+      "t0": 5.705,
+      "t1": 6.131,
+      "f": 137,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "morning",
+      "t0": 6.131,
+      "t1": 6.727,
+      "f": 147,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "tea",
+      "t0": 6.727,
+      "t1": 6.983,
+      "f": 161,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "went",
+      "t0": 6.983,
+      "t1": 7.324,
+      "f": 168,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "cold.",
+      "t0": 7.324,
+      "t1": 7.665,
+      "f": 176,
+      "shot": 1,
+      "tag": "hook_a"
+    },
+    {
+      "word": "Thirty-eight",
+      "t0": 7.775,
+      "t1": 8.532,
+      "f": 187,
+      "shot": 1,
+      "tag": "hook_b"
+    },
+    {
+      "word": "minutes,",
+      "t0": 8.532,
+      "t1": 8.974,
+      "f": 205,
+      "shot": 1,
+      "tag": "hook_b"
+    },
+    {
+      "word": "start",
+      "t0": 8.974,
+      "t1": 9.29,
+      "f": 215,
+      "shot": 1,
+      "tag": "hook_b"
+    },
+    {
+      "word": "to",
+      "t0": 9.29,
+      "t1": 9.416,
+      "f": 223,
+      "shot": 1,
+      "tag": "hook_b"
+    },
+    {
+      "word": "finish.",
+      "t0": 9.416,
+      "t1": 9.795,
+      "f": 226,
+      "shot": 1,
+      "tag": "hook_b"
+    },
+    {
+      "word": "August",
+      "t0": 9.993,
+      "t1": 10.417,
+      "f": 240,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "twenty-seventh,",
+      "t0": 10.417,
+      "t1": 11.408,
+      "f": 250,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "Zanzibar.",
+      "t0": 11.408,
+      "t1": 11.974,
+      "f": 274,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "Turquoise",
+      "t0": 11.974,
+      "t1": 12.611,
+      "f": 287,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "water,",
+      "t0": 12.611,
+      "t1": 12.964,
+      "f": 303,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "a",
+      "t0": 12.964,
+      "t1": 13.106,
+      "f": 311,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "timber-balconied",
+      "t0": 13.106,
+      "t1": 14.238,
+      "f": 315,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "waterfront",
+      "t0": 14.238,
+      "t1": 14.945,
+      "f": 342,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "palace,",
+      "t0": 14.945,
+      "t1": 15.37,
+      "f": 359,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "and",
+      "t0": 15.37,
+      "t1": 15.582,
+      "f": 369,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "ambitious",
+      "t0": 15.582,
+      "t1": 16.219,
+      "f": 374,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "prince",
+      "t0": 16.219,
+      "t1": 16.643,
+      "f": 389,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "Khalid",
+      "t0": 16.643,
+      "t1": 17.068,
+      "f": 399,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "bin",
+      "t0": 17.068,
+      "t1": 17.28,
+      "f": 410,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "Barghash.",
+      "t0": 17.28,
+      "t1": 17.846,
+      "f": 415,
+      "shot": 2,
+      "tag": "setting_a"
+    },
+    {
+      "word": "When",
+      "t0": 17.978,
+      "t1": 18.242,
+      "f": 431,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "the",
+      "t0": 18.242,
+      "t1": 18.44,
+      "f": 438,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "pro-British",
+      "t0": 18.44,
+      "t1": 19.167,
+      "f": 443,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "Sultan",
+      "t0": 19.167,
+      "t1": 19.563,
+      "f": 460,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "died,",
+      "t0": 19.563,
+      "t1": 19.827,
+      "f": 470,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "a",
+      "t0": 19.827,
+      "t1": 19.959,
+      "f": 476,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "treaty",
+      "t0": 19.959,
+      "t1": 20.355,
+      "f": 479,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "required",
+      "t0": 20.355,
+      "t1": 20.883,
+      "f": 489,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "London's",
+      "t0": 20.883,
+      "t1": 21.412,
+      "f": 501,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "approval.",
+      "t0": 21.412,
+      "t1": 21.94,
+      "f": 514,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "Khalid",
+      "t0": 21.94,
+      "t1": 22.336,
+      "f": 527,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "skipped",
+      "t0": 22.336,
+      "t1": 22.798,
+      "f": 536,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "the",
+      "t0": 22.798,
+      "t1": 22.996,
+      "f": 547,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "paperwork,",
+      "t0": 22.996,
+      "t1": 23.591,
+      "f": 552,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "seized",
+      "t0": 23.591,
+      "t1": 23.987,
+      "f": 566,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "the",
+      "t0": 23.987,
+      "t1": 24.185,
+      "f": 576,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "palace,",
+      "t0": 24.185,
+      "t1": 24.581,
+      "f": 580,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "and",
+      "t0": 24.581,
+      "t1": 24.779,
+      "f": 590,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "crowned",
+      "t0": 24.779,
+      "t1": 25.242,
+      "f": 595,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "himself",
+      "t0": 25.242,
+      "t1": 25.704,
+      "f": 606,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "Sultan.",
+      "t0": 25.704,
+      "t1": 26.1,
+      "f": 617,
+      "shot": 3,
+      "tag": "takeover"
+    },
+    {
+      "word": "British",
+      "t0": 26.241,
+      "t1": 26.758,
+      "f": 630,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "consul",
+      "t0": 26.758,
+      "t1": 27.202,
+      "f": 642,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "Basil",
+      "t0": 27.202,
+      "t1": 27.572,
+      "f": 653,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "Cave",
+      "t0": 27.572,
+      "t1": 27.867,
+      "f": 662,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "wasn't",
+      "t0": 27.867,
+      "t1": 28.311,
+      "f": 669,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "amused.",
+      "t0": 28.311,
+      "t1": 28.755,
+      "f": 679,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "By",
+      "t0": 28.755,
+      "t1": 28.903,
+      "f": 690,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "dawn,",
+      "t0": 28.903,
+      "t1": 29.198,
+      "f": 694,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "Admiral",
+      "t0": 29.198,
+      "t1": 29.716,
+      "f": 701,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "Rawson",
+      "t0": 29.716,
+      "t1": 30.159,
+      "f": 713,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "parked",
+      "t0": 30.159,
+      "t1": 30.603,
+      "f": 724,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "five",
+      "t0": 30.603,
+      "t1": 30.899,
+      "f": 734,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "Royal",
+      "t0": 30.899,
+      "t1": 31.269,
+      "f": 742,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "Navy",
+      "t0": 31.269,
+      "t1": 31.564,
+      "f": 750,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "warships",
+      "t0": 31.564,
+      "t1": 32.156,
+      "f": 758,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "outside",
+      "t0": 32.156,
+      "t1": 32.673,
+      "f": 772,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "Khalid's",
+      "t0": 32.673,
+      "t1": 33.265,
+      "f": 784,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "windows:",
+      "t0": 33.265,
+      "t1": 33.782,
+      "f": 798,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "drop",
+      "t0": 33.782,
+      "t1": 34.078,
+      "f": 811,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "your",
+      "t0": 34.078,
+      "t1": 34.374,
+      "f": 818,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "flag",
+      "t0": 34.374,
+      "t1": 34.67,
+      "f": 825,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "by",
+      "t0": 34.67,
+      "t1": 34.818,
+      "f": 832,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "nine,",
+      "t0": 34.818,
+      "t1": 35.113,
+      "f": 836,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "or",
+      "t0": 35.113,
+      "t1": 35.261,
+      "f": 843,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "we",
+      "t0": 35.261,
+      "t1": 35.409,
+      "f": 846,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "fire.",
+      "t0": 35.409,
+      "t1": 35.705,
+      "f": 850,
+      "shot": 4,
+      "tag": "fleet"
+    },
+    {
+      "word": "Khalid",
+      "t0": 35.854,
+      "t1": 36.25,
+      "f": 861,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "checked",
+      "t0": 36.25,
+      "t1": 36.712,
+      "f": 870,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "his",
+      "t0": 36.712,
+      "t1": 36.91,
+      "f": 881,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "defenses",
+      "t0": 36.91,
+      "t1": 37.438,
+      "f": 886,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "\u2014",
+      "t0": 37.438,
+      "t1": 37.57,
+      "f": 899,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "three",
+      "t0": 37.57,
+      "t1": 37.899,
+      "f": 902,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "thousand",
+      "t0": 37.899,
+      "t1": 38.427,
+      "f": 910,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "men,",
+      "t0": 38.427,
+      "t1": 38.625,
+      "f": 922,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "a",
+      "t0": 38.625,
+      "t1": 38.757,
+      "f": 927,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "wooden",
+      "t0": 38.757,
+      "t1": 39.153,
+      "f": 930,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "palace,",
+      "t0": 39.153,
+      "t1": 39.549,
+      "f": 940,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "a",
+      "t0": 39.549,
+      "t1": 39.681,
+      "f": 949,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "bronze",
+      "t0": 39.681,
+      "t1": 40.076,
+      "f": 952,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "cannon,",
+      "t0": 40.076,
+      "t1": 40.472,
+      "f": 962,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "and",
+      "t0": 40.472,
+      "t1": 40.67,
+      "f": 971,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "one",
+      "t0": 40.67,
+      "t1": 40.868,
+      "f": 976,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "yacht,",
+      "t0": 40.868,
+      "t1": 41.198,
+      "f": 981,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "the",
+      "t0": 41.198,
+      "t1": 41.396,
+      "f": 989,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "Glasgow,",
+      "t0": 41.396,
+      "t1": 41.858,
+      "f": 994,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "with",
+      "t0": 41.858,
+      "t1": 42.122,
+      "f": 1005,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "Queen",
+      "t0": 42.122,
+      "t1": 42.451,
+      "f": 1011,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "Victoria's",
+      "t0": 42.451,
+      "t1": 43.111,
+      "f": 1019,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "gift",
+      "t0": 43.111,
+      "t1": 43.375,
+      "f": 1035,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "Gatling",
+      "t0": 43.375,
+      "t1": 43.837,
+      "f": 1041,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "gun",
+      "t0": 43.837,
+      "t1": 44.035,
+      "f": 1052,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "\u2014",
+      "t0": 44.035,
+      "t1": 44.167,
+      "f": 1057,
+      "shot": 5,
+      "tag": "arsenal"
+    },
+    {
+      "word": "and",
+      "t0": 44.228,
+      "t1": 44.418,
+      "f": 1061,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "replied:",
+      "t0": 44.418,
+      "t1": 44.859,
+      "f": 1066,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "We",
+      "t0": 44.859,
+      "t1": 44.986,
+      "f": 1077,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "do",
+      "t0": 44.986,
+      "t1": 45.112,
+      "f": 1080,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "not",
+      "t0": 45.112,
+      "t1": 45.301,
+      "f": 1083,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "believe",
+      "t0": 45.301,
+      "t1": 45.743,
+      "f": 1087,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "you",
+      "t0": 45.743,
+      "t1": 45.933,
+      "f": 1098,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "will",
+      "t0": 45.933,
+      "t1": 46.185,
+      "f": 1102,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "shoot.",
+      "t0": 46.185,
+      "t1": 46.501,
+      "f": 1108,
+      "shot": 6,
+      "tag": "note"
+    },
+    {
+      "word": "At",
+      "t0": 46.685,
+      "t1": 46.847,
+      "f": 1120,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "nine,",
+      "t0": 46.847,
+      "t1": 47.17,
+      "f": 1124,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "the",
+      "t0": 47.17,
+      "t1": 47.413,
+      "f": 1132,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "flag",
+      "t0": 47.413,
+      "t1": 47.736,
+      "f": 1138,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "stayed",
+      "t0": 47.736,
+      "t1": 48.221,
+      "f": 1146,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "up.",
+      "t0": 48.221,
+      "t1": 48.383,
+      "f": 1157,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "At",
+      "t0": 48.383,
+      "t1": 48.545,
+      "f": 1161,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "nine-oh-two,",
+      "t0": 48.545,
+      "t1": 49.434,
+      "f": 1165,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "all",
+      "t0": 49.434,
+      "t1": 49.676,
+      "f": 1186,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "five",
+      "t0": 49.676,
+      "t1": 50.0,
+      "f": 1192,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "warships",
+      "t0": 50.0,
+      "t1": 50.646,
+      "f": 1200,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "fired",
+      "t0": 50.646,
+      "t1": 51.05,
+      "f": 1216,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "at",
+      "t0": 51.05,
+      "t1": 51.212,
+      "f": 1225,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "once.",
+      "t0": 51.212,
+      "t1": 51.535,
+      "f": 1229,
+      "shot": 7,
+      "tag": "snap_clock"
+    },
+    {
+      "word": "Within",
+      "t0": 51.641,
+      "t1": 51.993,
+      "f": 1239,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "two",
+      "t0": 51.993,
+      "t1": 52.17,
+      "f": 1248,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "minutes,",
+      "t0": 52.17,
+      "t1": 52.581,
+      "f": 1252,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "the",
+      "t0": 52.581,
+      "t1": 52.757,
+      "f": 1262,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "shore",
+      "t0": 52.757,
+      "t1": 53.051,
+      "f": 1266,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "guns",
+      "t0": 53.051,
+      "t1": 53.286,
+      "f": 1273,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "were",
+      "t0": 53.286,
+      "t1": 53.521,
+      "f": 1279,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "dust",
+      "t0": 53.521,
+      "t1": 53.756,
+      "f": 1285,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "and",
+      "t0": 53.756,
+      "t1": 53.932,
+      "f": 1290,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "the",
+      "t0": 53.932,
+      "t1": 54.109,
+      "f": 1294,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "wooden",
+      "t0": 54.109,
+      "t1": 54.461,
+      "f": 1299,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "balconies",
+      "t0": 54.461,
+      "t1": 54.99,
+      "f": 1307,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "were",
+      "t0": 54.99,
+      "t1": 55.225,
+      "f": 1320,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "blazing.",
+      "t0": 55.225,
+      "t1": 55.637,
+      "f": 1325,
+      "shot": 7,
+      "tag": "snap_fire"
+    },
+    {
+      "word": "Khalid",
+      "t0": 55.76,
+      "t1": 56.162,
+      "f": 1338,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "bolted",
+      "t0": 56.162,
+      "t1": 56.565,
+      "f": 1348,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "straight",
+      "t0": 56.565,
+      "t1": 57.102,
+      "f": 1358,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "out",
+      "t0": 57.102,
+      "t1": 57.303,
+      "f": 1370,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "the",
+      "t0": 57.303,
+      "t1": 57.504,
+      "f": 1375,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "back",
+      "t0": 57.504,
+      "t1": 57.773,
+      "f": 1380,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "door,",
+      "t0": 57.773,
+      "t1": 58.041,
+      "f": 1387,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "leaving",
+      "t0": 58.041,
+      "t1": 58.511,
+      "f": 1393,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "his",
+      "t0": 58.511,
+      "t1": 58.712,
+      "f": 1404,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "defenders",
+      "t0": 58.712,
+      "t1": 59.316,
+      "f": 1409,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "behind.",
+      "t0": 59.316,
+      "t1": 59.719,
+      "f": 1424,
+      "shot": 8,
+      "tag": "backdoor"
+    },
+    {
+      "word": "At",
+      "t0": 59.86,
+      "t1": 59.983,
+      "f": 1437,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "nine-oh-five,",
+      "t0": 59.983,
+      "t1": 60.724,
+      "f": 1440,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "little",
+      "t0": 60.724,
+      "t1": 61.094,
+      "f": 1457,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "wooden",
+      "t0": 61.094,
+      "t1": 61.464,
+      "f": 1466,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "Glasgow",
+      "t0": 61.464,
+      "t1": 61.896,
+      "f": 1475,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "shot",
+      "t0": 61.896,
+      "t1": 62.143,
+      "f": 1485,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "straight",
+      "t0": 62.143,
+      "t1": 62.636,
+      "f": 1491,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "at",
+      "t0": 62.636,
+      "t1": 62.76,
+      "f": 1503,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "towering",
+      "t0": 62.76,
+      "t1": 63.253,
+      "f": 1506,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "cruiser",
+      "t0": 63.253,
+      "t1": 63.685,
+      "f": 1518,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "Saint",
+      "t0": 63.685,
+      "t1": 63.994,
+      "f": 1528,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "George.",
+      "t0": 63.994,
+      "t1": 64.364,
+      "f": 1536,
+      "shot": 9,
+      "tag": "glasgow_a"
+    },
+    {
+      "word": "Saint",
+      "t0": 64.452,
+      "t1": 64.811,
+      "f": 1547,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "George",
+      "t0": 64.811,
+      "t1": 65.243,
+      "f": 1555,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "fired",
+      "t0": 65.243,
+      "t1": 65.602,
+      "f": 1566,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "once",
+      "t0": 65.602,
+      "t1": 65.89,
+      "f": 1574,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "\u2014",
+      "t0": 65.89,
+      "t1": 66.034,
+      "f": 1581,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "sinking",
+      "t0": 66.034,
+      "t1": 66.537,
+      "f": 1585,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "Glasgow",
+      "t0": 66.537,
+      "t1": 67.041,
+      "f": 1597,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "so",
+      "t0": 67.041,
+      "t1": 67.184,
+      "f": 1609,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "fast",
+      "t0": 67.184,
+      "t1": 67.472,
+      "f": 1612,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "its",
+      "t0": 67.472,
+      "t1": 67.688,
+      "f": 1619,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "masts",
+      "t0": 67.688,
+      "t1": 68.047,
+      "f": 1625,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "stayed",
+      "t0": 68.047,
+      "t1": 68.479,
+      "f": 1633,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "poking",
+      "t0": 68.479,
+      "t1": 68.91,
+      "f": 1643,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "out",
+      "t0": 68.91,
+      "t1": 69.126,
+      "f": 1654,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "of",
+      "t0": 69.126,
+      "t1": 69.27,
+      "f": 1659,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "the",
+      "t0": 69.27,
+      "t1": 69.486,
+      "f": 1662,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "harbor.",
+      "t0": 69.486,
+      "t1": 69.917,
+      "f": 1668,
+      "shot": 9,
+      "tag": "glasgow_b"
+    },
+    {
+      "word": "Luckily",
+      "t0": 70.075,
+      "t1": 70.543,
+      "f": 1682,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "for",
+      "t0": 70.543,
+      "t1": 70.744,
+      "f": 1693,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "Britain,",
+      "t0": 70.744,
+      "t1": 71.212,
+      "f": 1698,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "not",
+      "t0": 71.212,
+      "t1": 71.412,
+      "f": 1709,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "one",
+      "t0": 71.412,
+      "t1": 71.613,
+      "f": 1714,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "sailor",
+      "t0": 71.613,
+      "t1": 72.014,
+      "f": 1719,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "died",
+      "t0": 72.014,
+      "t1": 72.281,
+      "f": 1728,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "\u2014",
+      "t0": 72.281,
+      "t1": 72.415,
+      "f": 1735,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "just",
+      "t0": 72.415,
+      "t1": 72.682,
+      "f": 1738,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "one",
+      "t0": 72.682,
+      "t1": 72.883,
+      "f": 1744,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "wounded.",
+      "t0": 72.883,
+      "t1": 73.35,
+      "f": 1749,
+      "shot": 10,
+      "tag": "luckily"
+    },
+    {
+      "word": "Unluckily",
+      "t0": 73.465,
+      "t1": 74.02,
+      "f": 1763,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "for",
+      "t0": 74.02,
+      "t1": 74.205,
+      "f": 1776,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "Zanzibar,",
+      "t0": 74.205,
+      "t1": 74.699,
+      "f": 1781,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "five",
+      "t0": 74.699,
+      "t1": 74.946,
+      "f": 1793,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "hundred",
+      "t0": 74.946,
+      "t1": 75.378,
+      "f": 1799,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "shells",
+      "t0": 75.378,
+      "t1": 75.748,
+      "f": 1809,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "hammered",
+      "t0": 75.748,
+      "t1": 76.242,
+      "f": 1818,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "the",
+      "t0": 76.242,
+      "t1": 76.427,
+      "f": 1830,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "palace,",
+      "t0": 76.427,
+      "t1": 76.797,
+      "f": 1834,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "leaving",
+      "t0": 76.797,
+      "t1": 77.229,
+      "f": 1843,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "five",
+      "t0": 77.229,
+      "t1": 77.476,
+      "f": 1854,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "hundred",
+      "t0": 77.476,
+      "t1": 77.908,
+      "f": 1859,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "defenders",
+      "t0": 77.908,
+      "t1": 78.464,
+      "f": 1870,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "dead",
+      "t0": 78.464,
+      "t1": 78.71,
+      "f": 1883,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "or",
+      "t0": 78.71,
+      "t1": 78.834,
+      "f": 1889,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "injured.",
+      "t0": 78.834,
+      "t1": 79.266,
+      "f": 1892,
+      "shot": 10,
+      "tag": "unluckily"
+    },
+    {
+      "word": "Like",
+      "t0": 79.407,
+      "t1": 79.653,
+      "f": 1906,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "paddling",
+      "t0": 79.653,
+      "t1": 80.147,
+      "f": 1912,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "a",
+      "t0": 80.147,
+      "t1": 80.27,
+      "f": 1924,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "wooden",
+      "t0": 80.27,
+      "t1": 80.64,
+      "f": 1926,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "canoe",
+      "t0": 80.64,
+      "t1": 80.949,
+      "f": 1935,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "with",
+      "t0": 80.949,
+      "t1": 81.195,
+      "f": 1943,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "a",
+      "t0": 81.195,
+      "t1": 81.319,
+      "f": 1949,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "slingshot",
+      "t0": 81.319,
+      "t1": 81.874,
+      "f": 1952,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "into",
+      "t0": 81.874,
+      "t1": 82.121,
+      "f": 1965,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "five",
+      "t0": 82.121,
+      "t1": 82.367,
+      "f": 1971,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "freight",
+      "t0": 82.367,
+      "t1": 82.799,
+      "f": 1977,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "trains.",
+      "t0": 82.799,
+      "t1": 83.169,
+      "f": 1987,
+      "shot": 11,
+      "tag": "analogy"
+    },
+    {
+      "word": "At",
+      "t0": 83.328,
+      "t1": 83.483,
+      "f": 2000,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "nine-forty,",
+      "t0": 83.483,
+      "t1": 84.257,
+      "f": 2004,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "the",
+      "t0": 84.257,
+      "t1": 84.49,
+      "f": 2022,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "red",
+      "t0": 84.49,
+      "t1": 84.722,
+      "f": 2028,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "flag",
+      "t0": 84.722,
+      "t1": 85.032,
+      "f": 2033,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "fell.",
+      "t0": 85.032,
+      "t1": 85.342,
+      "f": 2041,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "Thirty-eight",
+      "t0": 85.342,
+      "t1": 86.272,
+      "f": 2048,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "minutes",
+      "t0": 86.272,
+      "t1": 86.815,
+      "f": 2071,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "flat.",
+      "t0": 86.815,
+      "t1": 87.124,
+      "f": 2084,
+      "shot": 12,
+      "tag": "flagdown"
+    },
+    {
+      "word": "Khalid",
+      "t0": 87.274,
+      "t1": 87.66,
+      "f": 2095,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "sprinted",
+      "t0": 87.66,
+      "t1": 88.174,
+      "f": 2104,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "into",
+      "t0": 88.174,
+      "t1": 88.431,
+      "f": 2116,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "the",
+      "t0": 88.431,
+      "t1": 88.624,
+      "f": 2122,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "German",
+      "t0": 88.624,
+      "t1": 89.009,
+      "f": 2127,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "Consulate.",
+      "t0": 89.009,
+      "t1": 89.588,
+      "f": 2136,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "With",
+      "t0": 89.588,
+      "t1": 89.845,
+      "f": 2150,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "British",
+      "t0": 89.845,
+      "t1": 90.295,
+      "f": 2156,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "marines",
+      "t0": 90.295,
+      "t1": 90.744,
+      "f": 2167,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "guarding",
+      "t0": 90.744,
+      "t1": 91.259,
+      "f": 2178,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "the",
+      "t0": 91.259,
+      "t1": 91.451,
+      "f": 2190,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "gate,",
+      "t0": 91.451,
+      "t1": 91.709,
+      "f": 2195,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "German",
+      "t0": 91.709,
+      "t1": 92.094,
+      "f": 2201,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "sailors",
+      "t0": 92.094,
+      "t1": 92.544,
+      "f": 2210,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "literally",
+      "t0": 92.544,
+      "t1": 93.122,
+      "f": 2221,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "carried",
+      "t0": 93.122,
+      "t1": 93.572,
+      "f": 2235,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "him",
+      "t0": 93.572,
+      "t1": 93.765,
+      "f": 2246,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "off",
+      "t0": 93.765,
+      "t1": 93.958,
+      "f": 2250,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "the",
+      "t0": 93.958,
+      "t1": 94.151,
+      "f": 2255,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "beach",
+      "t0": 94.151,
+      "t1": 94.472,
+      "f": 2260,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "in",
+      "t0": 94.472,
+      "t1": 94.601,
+      "f": 2267,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "a",
+      "t0": 94.601,
+      "t1": 94.729,
+      "f": 2270,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "boat.",
+      "t0": 94.729,
+      "t1": 94.986,
+      "f": 2273,
+      "shot": 13,
+      "tag": "consulate"
+    },
+    {
+      "word": "That",
+      "t0": 95.136,
+      "t1": 95.392,
+      "f": 2283,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "afternoon,",
+      "t0": 95.392,
+      "t1": 95.97,
+      "f": 2289,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "Britain",
+      "t0": 95.97,
+      "t1": 96.42,
+      "f": 2303,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "crowned",
+      "t0": 96.42,
+      "t1": 96.869,
+      "f": 2314,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "a",
+      "t0": 96.869,
+      "t1": 96.997,
+      "f": 2325,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "new",
+      "t0": 96.997,
+      "t1": 97.19,
+      "f": 2328,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "Sultan",
+      "t0": 97.19,
+      "t1": 97.575,
+      "f": 2333,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "\u2014",
+      "t0": 97.575,
+      "t1": 97.703,
+      "f": 2342,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "then",
+      "t0": 97.703,
+      "t1": 97.96,
+      "f": 2345,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "billed",
+      "t0": 97.96,
+      "t1": 98.345,
+      "f": 2351,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "Zanzibar",
+      "t0": 98.345,
+      "t1": 98.859,
+      "f": 2360,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "for",
+      "t0": 98.859,
+      "t1": 99.051,
+      "f": 2373,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "every",
+      "t0": 99.051,
+      "t1": 99.372,
+      "f": 2377,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "cannon",
+      "t0": 99.372,
+      "t1": 99.758,
+      "f": 2385,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "shell",
+      "t0": 99.758,
+      "t1": 100.078,
+      "f": 2394,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "fired.",
+      "t0": 100.078,
+      "t1": 100.399,
+      "f": 2402,
+      "shot": 14,
+      "tag": "twist_a"
+    },
+    {
+      "word": "Shortest",
+      "t0": 100.531,
+      "t1": 101.078,
+      "f": 2413,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "war",
+      "t0": 101.078,
+      "t1": 101.283,
+      "f": 2426,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "in",
+      "t0": 101.283,
+      "t1": 101.42,
+      "f": 2431,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "history,",
+      "t0": 101.42,
+      "t1": 101.899,
+      "f": 2434,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "and",
+      "t0": 101.899,
+      "t1": 102.104,
+      "f": 2446,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "the",
+      "t0": 102.104,
+      "t1": 102.309,
+      "f": 2450,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "loser",
+      "t0": 102.309,
+      "t1": 102.651,
+      "f": 2455,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "still",
+      "t0": 102.651,
+      "t1": 102.993,
+      "f": 2464,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "paid",
+      "t0": 102.993,
+      "t1": 103.266,
+      "f": 2472,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "for",
+      "t0": 103.266,
+      "t1": 103.471,
+      "f": 2478,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "the",
+      "t0": 103.471,
+      "t1": 103.677,
+      "f": 2483,
+      "shot": 14,
+      "tag": "twist_b"
+    },
+    {
+      "word": "ammo.",
+      "t0": 103.677,
+      "t1": 103.95,
+      "f": 2488,
+      "shot": 14,
+      "tag": "twist_b"
+    }
+  ]
+}
