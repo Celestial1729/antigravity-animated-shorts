@@ -42,17 +42,22 @@ export type InkOptions = {
   angleHi?: number; // ... where they are full strength
   concaveGain?: number; // strength of concave folds (object meets ground, inner corners)
   farOpacity?: number; // opacity multiplier reached at distFar
-  fadeNear?: number; // m: start of the far fade-out
-  fadeFar?: number; // m: lines gone
+  fadeNear?: number; // m: start of the far fade-out (suppresses background clutter)
+  fadeFar?: number; // m: lines gone in distant terrain/architecture
+  fogStart?: number; // m: distance where atmospheric fog starts softening ink
+  fogSuppress?: number; // [0..1] how strongly distance fog suppresses ink opacity
+  fogInk?: number; // [0..1] how far remaining fogged ink blends toward fog colour
 };
 
 const DEF: Required<InkOptions> = {
-  // round 2 (reviewer: "world outlines ~1.5x thicker, pure black on every silhouette"): widths x1.5 (creases follow
-  // via creaseScale), pure near-black, far opacity 0.75 -> 0.95; fog tint of the ink 0.6 -> 0.3 (compMat fogInk)
-  color: "#030303", strength: 1.0,
-  widthNear: 5.1, widthFar: 3.3, distNear: 6, distFar: 90, creaseScale: 0.8, // round 3: creases 0.64 -> 0.8 (building corners)
-  depthLo: 0.01, depthHi: 0.03, angleLo: 35, angleHi: 50, concaveGain: 0.7, // depth jumps from 1 %; creases from 35 deg (roof eaves)
-  farOpacity: 0.95, fadeNear: 150, fadeFar: 450,
+  // Selective ink separation: crisp foreground prop/architecture silhouettes, smoothly attenuated with
+  // distance and exponential/linear fog so distant mountains, foliage, water, and sky never compete
+  // with 2D hero character outlines.
+  color: "#05060a", strength: 1.0,
+  widthNear: 4.5, widthFar: 1.9, distNear: 5, distFar: 70, creaseScale: 0.72,
+  depthLo: 0.012, depthHi: 0.032, angleLo: 36, angleHi: 52, concaveGain: 0.65,
+  farOpacity: 0.32, fadeNear: 38, fadeFar: 135,
+  fogStart: 16, fogSuppress: 0.85, fogInk: 0.65,
 };
 
 const FS_VERT = /* glsl */ `
@@ -115,9 +120,11 @@ uniform float fadeNear;
 uniform float fadeFar;
 uniform float strength;
 uniform float useMain;
-uniform float pxScale;   // output px per 1080x1920 px
-uniform vec2 fogRange;   // scene fog near / far (m); far <= near = no fog tint
-uniform float fogStart;  // ink stays pure black up to here (m), then tints toward the fog colour
+uniform float pxScale;     // output px per 1080x1920 px
+uniform vec2 fogRange;     // linear scene fog near / far (m); far <= near = inactive
+uniform float fogDensity;  // exponential scene fog density (FogExp2); > 0 overrides linear fogRange
+uniform float fogStart;    // ink stays crisp up to here (m), then attenuates & tints toward fog
+uniform float fogSuppress; // [0..1] opacity suppression driven by distance fog
 varying vec2 vUv;
 
 // pixel steps along x, y and both diagonals, and their length in px
@@ -176,9 +183,18 @@ void main() {
     }
   }
 
-  float ink = max(eD, eN) * strength * mix(1.0, farOpacity, t) * (1.0 - smoothstep(fadeNear, fadeFar, zc));
-  float f0 = max(fogRange.x, fogStart);
-  float fogK = fogRange.y > f0 ? clamp((zc - f0) / (fogRange.y - f0), 0.0, 1.0) : 0.0;
+  float fogK = 0.0;
+  if (fogDensity > 0.0) {
+    float zf = max(0.0, zc - fogStart);
+    float fd = fogDensity * zf;
+    fogK = clamp(1.0 - exp(-fd * fd), 0.0, 1.0);
+  } else {
+    float f0 = max(fogRange.x, fogStart);
+    fogK = fogRange.y > f0 ? clamp((zc - f0) / (fogRange.y - f0), 0.0, 1.0) : 0.0;
+  }
+  float distAtten = mix(1.0, farOpacity, t) * (1.0 - smoothstep(fadeNear, fadeFar, zc));
+  float fogAtten = 1.0 - fogK * clamp(fogSuppress, 0.0, 1.0);
+  float ink = max(eD, eN) * strength * distAtten * fogAtten;
   gl_FragColor = vec4(ink, fogK, 0.0, 1.0);
 }`;
 
@@ -283,12 +299,15 @@ export class InkPass extends Pass {
       creaseScale: { value: o.creaseScale }, depthLo: { value: o.depthLo }, depthHi: { value: o.depthHi },
       cosLo: { value: Math.cos((o.angleLo * Math.PI) / 180) }, cosHi: { value: Math.cos((o.angleHi * Math.PI) / 180) },
       concaveGain: { value: o.concaveGain }, farOpacity: { value: o.farOpacity },
-      fadeNear: { value: o.fadeNear }, fadeFar: { value: o.fadeFar }, strength: { value: o.strength }, useMain: { value: 0 }, pxScale: { value: 1 }, fogRange: { value: new THREE.Vector2(0, 0) }, fogStart: { value: 60 },
+      fadeNear: { value: o.fadeNear }, fadeFar: { value: o.fadeFar }, strength: { value: o.strength },
+      useMain: { value: 0 }, pxScale: { value: 1 },
+      fogRange: { value: new THREE.Vector2(0, 0) }, fogDensity: { value: 0 },
+      fogStart: { value: o.fogStart }, fogSuppress: { value: o.fogSuppress },
     });
     this.compMat = fs(COMP_FRAG, {
       inputBuffer: { value: null }, tMask: { value: this.maskRT.texture }, tNormal: { value: this.rt.texture },
       texel: { value: texel }, inkColor: { value: new THREE.Color(o.color) }, debug: { value: 0 },
-      fogColor: { value: new THREE.Color() }, fogInk: { value: 0.3 },
+      fogColor: { value: new THREE.Color() }, fogInk: { value: o.fogInk },
     });
     this.copyMat = fs(COPY_FRAG, { tSrc: { value: this.tmpRT.texture } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.maskMat);
@@ -296,16 +315,18 @@ export class InkPass extends Pass {
     this.fsScene.add(this.quad);
   }
 
-  /** live tuning, e.g. ink.set({ widthNear: 4.2, concaveGain: 0.5 }) */
+  /** live tuning, e.g. ink.set({ widthNear: 4.2, fogSuppress: 0.9 }) */
   set(options: InkOptions) {
     const u = this.maskMat.uniforms;
     const map: [keyof InkOptions, string][] = [["widthNear", "wNear"], ["widthFar", "wFar"], ["distNear", "dNear"], ["distFar", "dFar"],
       ["creaseScale", "creaseScale"], ["depthLo", "depthLo"], ["depthHi", "depthHi"], ["concaveGain", "concaveGain"],
-      ["farOpacity", "farOpacity"], ["fadeNear", "fadeNear"], ["fadeFar", "fadeFar"], ["strength", "strength"]];
+      ["farOpacity", "farOpacity"], ["fadeNear", "fadeNear"], ["fadeFar", "fadeFar"], ["strength", "strength"],
+      ["fogStart", "fogStart"], ["fogSuppress", "fogSuppress"]];
     for (const [k, n] of map) if (options[k] !== undefined) u[n].value = options[k];
     if (options.angleLo !== undefined) u.cosLo.value = Math.cos((options.angleLo * Math.PI) / 180);
     if (options.angleHi !== undefined) u.cosHi.value = Math.cos((options.angleHi * Math.PI) / 180);
     if (options.color !== undefined) (this.compMat.uniforms.inkColor.value as THREE.Color).set(options.color);
+    if (options.fogInk !== undefined) this.compMat.uniforms.fogInk.value = options.fogInk;
   }
 
   override setDepthTexture(depthTexture: THREE.Texture) {
@@ -344,12 +365,22 @@ export class InkPass extends Pass {
     renderer.shadowMap.autoUpdate = shadowAuto;
     renderer.setClearColor(this.clearCol, clearAlpha);
 
-    // 2) edge mask
+    // 2) edge mask (supports both THREE.FogExp2 and linear THREE.Fog for smooth distant outline attenuation)
     const u = this.maskMat.uniforms, e = cam.projectionMatrix.elements;
     u.cNear.value = cam.near; u.cFar.value = cam.far; u.p00.value = e[0]; u.p11.value = e[5];
-    const fog = scene.fog as THREE.Fog | null;
-    if (fog && (fog as THREE.Fog).isFog) { (u.fogRange.value as THREE.Vector2).set(fog.near, fog.far); (this.compMat.uniforms.fogColor.value as THREE.Color).copy(fog.color); }
-    else (u.fogRange.value as THREE.Vector2).set(0, 0);
+    const fog = scene.fog as THREE.Fog | THREE.FogExp2 | null;
+    if (fog && (fog as THREE.FogExp2).isFogExp2) {
+      u.fogDensity.value = (fog as THREE.FogExp2).density;
+      (u.fogRange.value as THREE.Vector2).set(0, 0);
+      (this.compMat.uniforms.fogColor.value as THREE.Color).copy(fog.color);
+    } else if (fog && (fog as THREE.Fog).isFog) {
+      u.fogDensity.value = 0;
+      (u.fogRange.value as THREE.Vector2).set((fog as THREE.Fog).near, (fog as THREE.Fog).far);
+      (this.compMat.uniforms.fogColor.value as THREE.Color).copy(fog.color);
+    } else {
+      u.fogDensity.value = 0;
+      (u.fogRange.value as THREE.Vector2).set(0, 0);
+    }
     this.quad.material = this.maskMat;
     renderer.setRenderTarget(this.maskRT);
     renderer.render(this.fsScene, this.fsCam);
@@ -375,19 +406,31 @@ export class InkPass extends Pass {
   }
 }
 
-/** Safety net for the NOINK contract (CHAR / WORLD put cards, sky, clouds and smoke on NOINK themselves): anything
- *  that does not write depth in the main render (sky sphere, cloud and smoke cards, soft effect sprites) and every
- *  camera-facing billboard (meshes with a customDepthMaterial cut-out = cast actors; alpha-tested MeshBasicMaterial
- *  effect cards) goes on NOINK. Idempotent, cheap (one traversal), safe to call every frame. */
-export function noInkFallback(root: THREE.Object3D) {
+/** Recursively tags distant backdrops, water, foliage clusters, sky/clouds, and FX groups so they never receive ink lines. */
+export function markNoInk<T extends THREE.Object3D>(root: T): T {
   root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return;
-    if (o.layers.mask === 1 << NOINK) return;
-    const mats = (Array.isArray(m.material) ? m.material : [m.material]) as THREE.Material[];
-    const card = !!m.customDepthMaterial || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine;
-    const noDepth = mats.some((x) => x && x.depthWrite === false);
-    const basicCut = mats.some((x) => x && (x as THREE.MeshBasicMaterial).isMeshBasicMaterial && x.alphaTest > 0);
-    if (card || noDepth || basicCut) o.layers.set(NOINK);
+    o.layers.set(NOINK);
+    o.userData.noInk = true;
   });
+  return root;
+}
+
+/** Safety net for the NOINK contract: anything tagged `userData.noInk === true` (including inherited from an ancestor),
+ *  anything that does not write depth in the main render (sky sphere, clouds, smoke, motes, contact shadows), and every
+ *  camera-facing billboard / sprite / particle / line goes on NOINK. Idempotent, cheap (one traversal), safe every frame. */
+export function noInkFallback(root: THREE.Object3D) {
+  const visit = (o: THREE.Object3D, inheritedNoInk: boolean) => {
+    const flagged = inheritedNoInk || o.userData?.noInk === true;
+    const m = o as THREE.Mesh;
+    const isRenderable = !!(m.isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine);
+    if (isRenderable && o.layers.mask !== 1 << NOINK) {
+      const mats = (Array.isArray(m.material) ? m.material : [m.material]) as THREE.Material[];
+      const card = !!m.customDepthMaterial || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine;
+      const noDepth = mats.some((x) => x && x.depthWrite === false);
+      const basicCut = mats.some((x) => x && (x as THREE.MeshBasicMaterial).isMeshBasicMaterial && x.alphaTest > 0);
+      if (flagged || card || noDepth || basicCut) o.layers.set(NOINK);
+    }
+    for (let i = 0; i < o.children.length; i++) visit(o.children[i], flagged);
+  };
+  visit(root, false);
 }
