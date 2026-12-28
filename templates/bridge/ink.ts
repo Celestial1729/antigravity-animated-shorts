@@ -36,10 +36,20 @@ export type InkOptions = {
   distNear?: number; // m
   distFar?: number; // m
   creaseScale?: number; // crease line width / silhouette line width
-  depthLo?: number; // relative depth jump (1 - z_near / z_far) where lines start
-  depthHi?: number; // ... where they are full strength
-  angleLo?: number; // crease angle (deg) where lines start
-  angleHi?: number; // ... where they are full strength
+  depthLo?: number; // relative depth jump (1 - z_near / z_far) where lines start (near)
+  depthHi?: number; // ... where they are full strength (near)
+  /** Relaxed depth-jump threshold at distFar so distant micro-geometry never crawls/flickers. */
+  depthLoFar?: number;
+  depthHiFar?: number;
+  angleLo?: number; // crease angle (deg) where lines start (near)
+  angleHi?: number; // ... where they are full strength (near)
+  /** Stricter crease angle at distFar so fine architectural interior seams dissolve calmly. */
+  angleLoFar?: number;
+  angleHiFar?: number;
+  /** Distance (m) where interior architectural creases start fading (faster than outer silhouettes). */
+  creaseFadeNear?: number;
+  /** Distance (m) where interior creases finish fading out to prevent pan shimmer. */
+  creaseFadeFar?: number;
   concaveGain?: number; // strength of concave folds (object meets ground, inner corners)
   farOpacity?: number; // opacity multiplier reached at distFar
   fadeNear?: number; // m: start of the far fade-out (suppresses background clutter)
@@ -50,14 +60,17 @@ export type InkOptions = {
 };
 
 const DEF: Required<InkOptions> = {
-  // Selective ink separation: crisp foreground prop/architecture silhouettes, smoothly attenuated with
-  // distance and exponential/linear fog so distant mountains, foliage, water, and sky never compete
-  // with 2D hero character outlines.
+  // Selective ink separation + anti-shimmer distance attenuation:
+  // crisp foreground hero/prop silhouettes, smoothly relaxed thresholds with view depth,
+  // and rapid interior architectural crease falloff so pans never crawl or strobe.
   color: "#05060a", strength: 1.0,
-  widthNear: 4.5, widthFar: 1.9, distNear: 5, distFar: 70, creaseScale: 0.72,
-  depthLo: 0.012, depthHi: 0.032, angleLo: 36, angleHi: 52, concaveGain: 0.65,
-  farOpacity: 0.32, fadeNear: 38, fadeFar: 135,
-  fogStart: 16, fogSuppress: 0.85, fogInk: 0.65,
+  widthNear: 4.4, widthFar: 1.4, distNear: 5, distFar: 65, creaseScale: 0.68,
+  depthLo: 0.013, depthHi: 0.034, depthLoFar: 0.036, depthHiFar: 0.082,
+  angleLo: 38, angleHi: 55, angleLoFar: 56, angleHiFar: 74,
+  creaseFadeNear: 10, creaseFadeFar: 38,
+  concaveGain: 0.60,
+  farOpacity: 0.28, fadeNear: 36, fadeFar: 125,
+  fogStart: 15, fogSuppress: 0.86, fogInk: 0.65,
 };
 
 const FS_VERT = /* glsl */ `
@@ -112,8 +125,14 @@ uniform float dFar;
 uniform float creaseScale;
 uniform float depthLo;
 uniform float depthHi;
+uniform float depthLoFar;
+uniform float depthHiFar;
 uniform float cosLo;
 uniform float cosHi;
+uniform float cosLoFar;
+uniform float cosHiFar;
+uniform float creaseFadeNear;
+uniform float creaseFadeFar;
 uniform float concaveGain;
 uniform float farOpacity;
 uniform float fadeNear;
@@ -136,11 +155,11 @@ const float SLEN[4] = float[4](1.0, 1.0, 1.41421, 1.41421);
 float dist(sampler2D t, vec2 uv) { return -perspectiveDepthToViewZ(textureLod(t, uv, 0.0).x, cNear, cFar); }
 vec3 viewPos(vec2 uv, float d) { vec2 n = uv * 2.0 - 1.0; return vec3(n.x * d / p00, n.y * d / p11, -d); }
 
-// crease strength between this pixel (n0, P0) and a neighbour
-float crease(vec3 n0, vec3 P0, float zc, vec2 uq, float zq) {
+// crease strength between this pixel (n0, P0) and a neighbour with distance-relaxed thresholds
+float crease(vec3 n0, vec3 P0, float zc, vec2 uq, float zq, float dLoEff, float cLoEff, float cHiEff) {
   vec4 nq = textureLod(tNormal, uq, 0.0);
-  if (nq.a < 0.5 || abs(zq - zc) > zc * depthLo) return 0.0;       // sky / depth jump: not a crease
-  float k = 1.0 - smoothstep(cosHi, cosLo, dot(n0, nq.xyz));
+  if (nq.a < 0.5 || abs(zq - zc) > zc * dLoEff) return 0.0;       // sky / depth jump: not a crease
+  float k = 1.0 - smoothstep(cHiEff, cLoEff, dot(n0, nq.xyz));
   if (dot(viewPos(uq, zq) - P0, n0) > 0.0) k *= concaveGain;        // neighbour in front of our tangent plane: concave
   return k;
 }
@@ -160,9 +179,17 @@ void main() {
     if (zm < zc * 0.985 - 0.03) { gl_FragColor = vec4(0.0); return; }
   }
 
-  float t = clamp(log(zc / dNear) / log(dFar / dNear), 0.0, 1.0);
+  float t = clamp(log(max(zc, 0.05) / max(dNear, 0.05)) / max(log(dFar / max(dNear, 0.05)), 0.001), 0.0, 1.0);
+  // Smoothly relax depth/normal thresholds with view depth so distant details never crawl on pans
+  float dLoEff = mix(depthLo, depthLoFar, t);
+  float dHiEff = mix(depthHi, depthHiFar, t);
+  float cLoEff = mix(cosLo, cosLoFar, t);
+  float cHiEff = mix(cosHi, cosHiFar, t);
+  // Fade interior architectural creases much faster than outer silhouettes to eliminate shimmer
+  float creaseDistAtten = 1.0 - smoothstep(creaseFadeNear, max(creaseFadeNear + 1.0, creaseFadeFar), zc);
+
   float w = mix(wNear, wFar, t) * pxScale;           // silhouette line width (output px) at this distance, near side only
-  float hc = 0.5 * w * creaseScale;                  // crease line half width (px), drawn on both faces
+  float hc = 0.5 * w * creaseScale * (0.35 + 0.65 * creaseDistAtten); // interior crease width tapers cleanly
   float Wc = 1.0 / zc;
   vec3 n0 = nc.xyz;
   vec3 P0 = viewPos(vUv, zc);
@@ -172,16 +199,23 @@ void main() {
       vec2 o = STEP[a] * texel * float(r);
       float d = (float(r) - 0.5) * SLEN[a];          // distance of this pixel's centre to an edge first seen at r
       float cw = clamp(w + 0.5 - d, 0.0, 1.0);       // continuous coverage -> no width popping, built-in AA
-      float ch = clamp(hc + 0.5 - d, 0.0, 1.0);
+      float ch = creaseDistAtten > 0.005 ? clamp(hc + 0.5 - d, 0.0, 1.0) : 0.0;
       if (cw <= 0.0 && ch <= 0.0) break;
       float z1 = dist(tDepth, vUv - o), z2 = dist(tDepth, vUv + o);
       // depth jump: this pixel is in front of its neighbours (2nd difference of 1/z < 0; exactly 0 on planes)
       float s = (1.0 / z1 + 1.0 / z2 - 2.0 * Wc) / Wc;
-      eD = max(eD, smoothstep(depthLo, depthHi, -s) * cw);
-      // crease: normal turns towards a neighbour at the same depth
-      if (ch > 0.0) eN = max(eN, max(crease(n0, P0, zc, vUv - o, z1), crease(n0, P0, zc, vUv + o, z2)) * ch);
+      eD = max(eD, smoothstep(dLoEff, dHiEff, -s) * cw);
+      // crease: normal turns towards a neighbour at the same depth (rapidly attenuated with distance)
+      if (ch > 0.0) {
+        float cPair = max(
+          crease(n0, P0, zc, vUv - o, z1, dLoEff, cLoEff, cHiEff),
+          crease(n0, P0, zc, vUv + o, z2, dLoEff, cLoEff, cHiEff)
+        );
+        eN = max(eN, cPair * ch);
+      }
     }
   }
+  eN *= creaseDistAtten;
 
   float fogK = 0.0;
   if (fogDensity > 0.0) {
@@ -296,8 +330,12 @@ export class InkPass extends Pass {
       tNormal: { value: this.rt.texture }, tDepth: { value: this.rt.depthTexture }, tMainDepth: { value: null },
       texel: { value: texel }, cNear: { value: 0.2 }, cFar: { value: 1500 }, p00: { value: 1 }, p11: { value: 1 },
       wNear: { value: o.widthNear }, wFar: { value: o.widthFar }, dNear: { value: o.distNear }, dFar: { value: o.distFar },
-      creaseScale: { value: o.creaseScale }, depthLo: { value: o.depthLo }, depthHi: { value: o.depthHi },
+      creaseScale: { value: o.creaseScale },
+      depthLo: { value: o.depthLo }, depthHi: { value: o.depthHi },
+      depthLoFar: { value: o.depthLoFar }, depthHiFar: { value: o.depthHiFar },
       cosLo: { value: Math.cos((o.angleLo * Math.PI) / 180) }, cosHi: { value: Math.cos((o.angleHi * Math.PI) / 180) },
+      cosLoFar: { value: Math.cos((o.angleLoFar * Math.PI) / 180) }, cosHiFar: { value: Math.cos((o.angleHiFar * Math.PI) / 180) },
+      creaseFadeNear: { value: o.creaseFadeNear }, creaseFadeFar: { value: o.creaseFadeFar },
       concaveGain: { value: o.concaveGain }, farOpacity: { value: o.farOpacity },
       fadeNear: { value: o.fadeNear }, fadeFar: { value: o.fadeFar }, strength: { value: o.strength },
       useMain: { value: 0 }, pxScale: { value: 1 },
@@ -315,16 +353,20 @@ export class InkPass extends Pass {
     this.fsScene.add(this.quad);
   }
 
-  /** live tuning, e.g. ink.set({ widthNear: 4.2, fogSuppress: 0.9 }) */
+  /** live tuning, e.g. ink.set({ widthNear: 4.2, fogSuppress: 0.9, creaseFadeFar: 32 }) */
   set(options: InkOptions) {
     const u = this.maskMat.uniforms;
     const map: [keyof InkOptions, string][] = [["widthNear", "wNear"], ["widthFar", "wFar"], ["distNear", "dNear"], ["distFar", "dFar"],
-      ["creaseScale", "creaseScale"], ["depthLo", "depthLo"], ["depthHi", "depthHi"], ["concaveGain", "concaveGain"],
-      ["farOpacity", "farOpacity"], ["fadeNear", "fadeNear"], ["fadeFar", "fadeFar"], ["strength", "strength"],
-      ["fogStart", "fogStart"], ["fogSuppress", "fogSuppress"]];
+      ["creaseScale", "creaseScale"], ["depthLo", "depthLo"], ["depthHi", "depthHi"],
+      ["depthLoFar", "depthLoFar"], ["depthHiFar", "depthHiFar"],
+      ["creaseFadeNear", "creaseFadeNear"], ["creaseFadeFar", "creaseFadeFar"],
+      ["concaveGain", "concaveGain"], ["farOpacity", "farOpacity"], ["fadeNear", "fadeNear"], ["fadeFar", "fadeFar"],
+      ["strength", "strength"], ["fogStart", "fogStart"], ["fogSuppress", "fogSuppress"]];
     for (const [k, n] of map) if (options[k] !== undefined) u[n].value = options[k];
     if (options.angleLo !== undefined) u.cosLo.value = Math.cos((options.angleLo * Math.PI) / 180);
     if (options.angleHi !== undefined) u.cosHi.value = Math.cos((options.angleHi * Math.PI) / 180);
+    if (options.angleLoFar !== undefined) u.cosLoFar.value = Math.cos((options.angleLoFar * Math.PI) / 180);
+    if (options.angleHiFar !== undefined) u.cosHiFar.value = Math.cos((options.angleHiFar * Math.PI) / 180);
     if (options.color !== undefined) (this.compMat.uniforms.inkColor.value as THREE.Color).set(options.color);
     if (options.fogInk !== undefined) this.compMat.uniforms.fogInk.value = options.fogInk;
   }

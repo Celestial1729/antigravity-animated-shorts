@@ -149,54 +149,63 @@ export class GradeEffect extends Effect {
   set amount(v: number) { this.uniforms.get("gradeAmount")!.value = v; }
 }
 
-/** Presets per light (plain objects: edit / re-fit freely). */
-// Round-2 re-fit on the relit world (WORLD agent, 2026-10-31). The fitted presets above brighten (they were fitted to
-// the old dark stills) and washed the new lighting out; these are gentle S-curves at full strength instead.
-//   day: mid knot .60 for median Y' ~.57, darks pressed (.1 -> .085), a hint of violet in shadows.
-//   golden: stronger S (darks .1 -> .09, mids .5 -> .54), blue-violet shadow tint, orange highlight tint, heavier vignette.
+/** Split-toned display grade presets calibrated for AgX / ACES Filmic cinematic tone mapping.
+ *  Every preset enforces warm-vs-cool complementary separation (cool shadow pockets vs crisp warm
+ *  highlights), punchy S-curve contrast, and subtle vibrance lift (banning dull monochrome washes). */
+export const GRADE_DAWN: GradeParams = {
+  ky: [0, 0.072, 0.228, 0.535, 0.815, 0.944, 1],
+  sat: [0.96, 1.12, 1.16],
+  tintS: [0.021, -0.004], tintM: [0.002, 0.002], tintH: [-0.014, 0.011],
+  vig: [0.22, 0.40],
+};
 export const GRADE_DAY2: GradeParams = {
-  ky: [0, 0.092, 0.265, 0.57, 0.825, 0.942, 1],
-  sat: [0.98, 1.06, 1.02],
-  tintS: [0.008, 0.001], tintM: [0, 0], tintH: [-0.003, 0.002],
-  vig: [0.13, 0.48],
+  ky: [0, 0.078, 0.245, 0.562, 0.832, 0.948, 1],
+  sat: [0.98, 1.11, 1.09],
+  tintS: [0.016, -0.003], tintM: [0.001, 0.001], tintH: [-0.008, 0.005],
+  vig: [0.16, 0.46],
 };
 export const GRADE_OVERCAST_COASTAL: GradeParams = {
-  ky: [0, 0.085, 0.24, 0.525, 0.79, 0.925, 1],
-  sat: [0.88, 0.94, 0.96],
-  tintS: [0.012, -0.003], tintM: [0.004, -0.002], tintH: [0.002, 0],
-  vig: [0.18, 0.42],
+  ky: [0, 0.074, 0.232, 0.530, 0.805, 0.938, 1],
+  sat: [0.94, 1.05, 1.06],
+  tintS: [0.018, -0.005], tintM: [0.004, -0.002], tintH: [-0.006, 0.004],
+  vig: [0.20, 0.42],
 };
+export const GRADE_OVERCAST: GradeParams = GRADE_OVERCAST_COASTAL;
 export const GRADE_GOLDEN2: GradeParams = {
-  ky: [0, 0.086, 0.242, 0.535, 0.8, 0.932, 1],
-  sat: [0.96, 1.1, 1.12],
-  tintS: [0.018, 0.002], tintM: [-0.002, 0.003], tintH: [-0.014, 0.008],
-  vig: [0.22, 0.38],
+  ky: [0, 0.070, 0.224, 0.532, 0.818, 0.946, 1],
+  sat: [0.96, 1.14, 1.18],
+  tintS: [0.024, -0.003], tintM: [0.001, 0.003], tintH: [-0.018, 0.011],
+  vig: [0.24, 0.38],
 };
 export const GRADE_SUNSET: GradeParams = {
-  ky: [0, 0.075, 0.22, 0.5, 0.785, 0.925, 1],
-  sat: [0.95, 1.1, 1.15],
-  tintS: [0.022, 0.004], tintM: [0.004, 0.006], tintH: [-0.018, 0.011],
-  vig: [0.27, 0.36],
+  ky: [0, 0.064, 0.208, 0.505, 0.802, 0.938, 1],
+  sat: [0.95, 1.14, 1.20],
+  tintS: [0.026, -0.002], tintM: [0.004, 0.005], tintH: [-0.020, 0.013],
+  vig: [0.28, 0.36],
 };
 export const GRADE_NIGHT: GradeParams = {
-  ky: [0, 0.062, 0.195, 0.465, 0.76, 0.915, 1],
-  sat: [0.92, 1.04, 1.08],
-  tintS: [0.024, -0.004], tintM: [0.01, -0.002], tintH: [-0.004, 0.004],
+  ky: [0, 0.056, 0.184, 0.468, 0.775, 0.928, 1],
+  sat: [0.95, 1.09, 1.14],
+  tintS: [0.026, -0.005], tintM: [0.011, -0.002], tintH: [-0.010, 0.009],
   vig: [0.34, 0.34],
 };
 
 export type GradeMoodKey =
+  | "dawn"
   | "day"
   | "golden"
   | "daylight"
+  | "overcast"
   | "overcast_coastal"
   | "golden_hour"
   | "sunset"
   | "night";
 
 export const GRADES: Record<GradeMoodKey, GradeParams> = {
+  dawn: GRADE_DAWN,
   day: GRADE_DAY2,
   daylight: GRADE_DAY2,
+  overcast: GRADE_OVERCAST,
   overcast_coastal: GRADE_OVERCAST_COASTAL,
   golden: GRADE_GOLDEN2,
   golden_hour: GRADE_GOLDEN2,
@@ -205,13 +214,15 @@ export const GRADES: Record<GradeMoodKey, GradeParams> = {
 };
 
 export const GRADE_STRENGTH: Record<GradeMoodKey, number> = {
+  dawn: 0.94,
   day: 0.92,
-  daylight: 0.9,
-  overcast_coastal: 0.92,
-  golden: 0.95,
-  golden_hour: 0.95,
+  daylight: 0.92,
+  overcast: 0.93,
+  overcast_coastal: 0.93,
+  golden: 0.96,
+  golden_hour: 0.96,
   sunset: 0.96,
-  night: 0.95,
+  night: 0.96,
 };
 
 /** Apply the preset of a lighting mood to the effect (only touches uniforms when the mood changes). */

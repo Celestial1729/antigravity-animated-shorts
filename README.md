@@ -19,11 +19,11 @@ Watch the full **60-second vertical 2D-in-3D animated short**, rendered in Three
 ## What's inside
 | Path | What it is |
 |---|---|
-| `SKILL.md` | The universal v2 skill: mandatory shared module imports, procedural PBR, lighting moods, ink separation, grounding, rig integrity, non-clipart FX, camera continuity, and the 9-item Visual QA gate |
-| `templates/shared/` | Reusable universal modules for all future Shorts: offline procedural PBR textures (`materials/proceduralPBR.ts`), 5 lighting moods & `FogExp2` (`lighting/moods.ts`), non-clipart procedural FX (`fx/particles.ts`), `getSurfaceY` grounding & anti-tangent checks (`staging/grounding.ts`), camera continuity & DOF pinning (`staging/camera.ts`), connected character rig & acting layers (`rig/characterRig.ts`), and locked post-processing stack (`post/pipeline.ts`) |
-| `templates/bridge/` | Base Remotion + Three.js template wired to the locked post-processing pipeline (`Bridge.tsx`, `ink.ts`, `lensblur.ts`, `grade.ts`) plus full reference composition |
+| `SKILL.md` | The universal v3 skill: deterministic dual-spline camera rig, anti-shimmer PBR & multi-scale terrain, 6 split-toned lighting moods, feathered light shafts, vertex-animated cloth, figure-ground separation, jittered crowds, AgX/ACESFilmic + optional SMAA post stack, and mandatory pan-strip, look, and CFR QA gates |
+| `templates/shared/` | Reusable universal modules for all future Shorts: deterministic frame-addressed `CatmullRomCurve3` camera rig & CFR guard (`camera/cameraRig.ts`), anti-shimmer procedural PBR & slope/elevation blended terrain (`materials/proceduralPBR.ts`), 6 split-toned moods, height fog & feathered light shafts (`lighting/moods.ts`), vertex-animated wind cloth/banners (`fx/cloth.ts`), non-clipart procedural FX (`fx/particles.ts`), `getSurfaceY` grounding, anti-tangent, figure-ground contrast & jittered crowd layout (`staging/grounding.ts`), editorial continuity & DOF pinning (`staging/camera.ts`), connected character rig & acting layers (`rig/characterRig.ts`), and locked AgX/ACES + optional SMAA post stack (`post/pipeline.ts`) |
+| `templates/bridge/` | Base Remotion + Three.js template wired to the locked v3 post-processing pipeline (`Bridge.tsx`, distance-attenuated `ink.ts`, `lensblur.ts`, split-toned `grade.ts`) plus full reference composition |
 | `templates/audio/` | Synthesized sound pipeline: SFX, procedural music, broadcast mix with ducking and loudness |
-| `templates/scripts/` | Stills, side-by-side sheets, shot merge and frame-by-frame QA helpers |
+| `templates/scripts/` | Cross-platform stills + `--pan-strip` consecutive-frame QA (`bridge-stills.mjs`), side-by-side sheets, shot merge, and CFR + pan-jitter audit (`short_qa.py`) |
 | `references/STYLE_BIBLE.md` | The script and visual formula measured from 20 reference shorts |
 | `references/reports/` | Seven measured reports: motion, depth, textures, characters, lighting, outlines, grade |
 | `references/frames/` | 38 full-size reference frames (540x960) to compare your frames against |

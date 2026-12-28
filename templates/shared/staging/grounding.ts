@@ -11,7 +11,7 @@
  *     or vertical background poles intersecting directly behind a character's head silhouette.
  */
 import * as THREE from "three";
-import { NOINK_LAYER } from "../materials/proceduralPBR";
+import { NOINK_LAYER, seededRng } from "../materials/proceduralPBR";
 
 export type SurfaceHeightFn = (x: number, z: number) => number;
 
@@ -431,3 +431,267 @@ export function checkHeadTangents(
 
   return violations;
 }
+
+// ============================================================================
+// UNIVERSAL FIGURE-GROUND SEPARATION CHECKER (NO TAN-ON-TAN / DARK-ON-DARK)
+// ============================================================================
+
+export type FigureGroundReport = {
+  ok: boolean;
+  /** Rec.709 relative luminance contrast ratio (>= 1.85 recommended for instant phone readability). */
+  contrastRatio: number;
+  /** Perceptual sRGB luma difference |Y'_subject - Y'_backdrop| in [0..1]. */
+  lumaDelta: number;
+  /** Circular HSL hue separation in degrees [0..180]. */
+  hueDeltaDeg: number;
+  /** Actionable staging recommendations when subject camouflages into background. */
+  recommendations: string[];
+};
+
+function relativeLuminance(c: THREE.Color): number {
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+}
+
+function perceptualSrgbLuma(c: THREE.Color): number {
+  const enc = (x: number) =>
+    x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(Math.max(0, x), 1 / 2.4) - 0.055;
+  return 0.2126 * enc(c.r) + 0.7152 * enc(c.g) + 0.0722 * enc(c.b);
+}
+
+/**
+ * Verifies measurable value and/or hue separation between a foreground subject/unit and
+ * the wall, terrain, or atmosphere directly behind it so characters read instantaneously at
+ * phone scale (eliminates tan-on-tan, olive-on-olive, and dark-on-dark camouflage).
+ */
+export function checkFigureGroundContrast(
+  subjectColor: THREE.ColorRepresentation,
+  backdropColor: THREE.ColorRepresentation,
+  opts: {
+    /** Minimum linear luminance contrast ratio (default 1.85). */
+    minContrastRatio?: number;
+    /** Minimum perceptual sRGB luma separation (default 0.16). */
+    minLumaDelta?: number;
+    /** Minimum circular hue contrast in degrees when value separation is modest (default 42). */
+    minHueDeltaDeg?: number;
+    /** Optional rim-light boost allowance [0..1] when subject is rim-lit against a dark wall. */
+    rimLightStrength?: number;
+  } = {},
+): FigureGroundReport {
+  const sCol = new THREE.Color(subjectColor);
+  const bCol = new THREE.Color(backdropColor);
+
+  const lSubj = relativeLuminance(sCol);
+  const lBack = relativeLuminance(bCol);
+  const contrastRatio = (Math.max(lSubj, lBack) + 0.05) / (Math.min(lSubj, lBack) + 0.05);
+  const lumaDelta = Math.abs(perceptualSrgbLuma(sCol) - perceptualSrgbLuma(bCol));
+
+  const sHsl = { h: 0, s: 0, l: 0 };
+  const bHsl = { h: 0, s: 0, l: 0 };
+  sCol.getHSL(sHsl);
+  bCol.getHSL(bHsl);
+  const rawHueDiff = Math.abs(sHsl.h - bHsl.h) * 360;
+  const hueDeltaDeg = rawHueDiff > 180 ? 360 - rawHueDiff : rawHueDiff;
+
+  const minRatio = opts.minContrastRatio ?? 1.85;
+  const minLuma = opts.minLumaDelta ?? 0.16;
+  const minHue = opts.minHueDeltaDeg ?? 42;
+  const rimBoost = THREE.MathUtils.clamp(opts.rimLightStrength ?? 0, 0, 1);
+
+  const effectiveLuma = lumaDelta + rimBoost * 0.09;
+  const hasChromaHueSep =
+    hueDeltaDeg >= minHue &&
+    Math.max(sHsl.s, bHsl.s) >= 0.24 &&
+    effectiveLuma >= minLuma * 0.6;
+  const ok = contrastRatio >= minRatio || effectiveLuma >= minLuma || hasChromaHueSep;
+
+  const recommendations: string[] = [];
+  if (!ok) {
+    if (lBack < 0.16 && lSubj < 0.16) {
+      recommendations.push(
+        "Dark-on-dark camouflage detected: add/boost an opposing cool or warm rim light (>= 1.1), lighten wardrobe trim/accents, or lift backdrop atmospheric haze.",
+      );
+    } else if (hueDeltaDeg < 26) {
+      recommendations.push(
+        "Monochromatic figure-ground merge (e.g., tan-on-tan): shift wardrobe saturation/value darker or brighter by >= 20% OR introduce complementary warm-vs-cool lighting separation.",
+      );
+    } else {
+      recommendations.push(
+        "Low figure-ground value separation: reinforce silhouette outline weight, cast a local shadow pool behind the subject, or boost subject rim lighting.",
+      );
+    }
+  }
+
+  return {
+    ok,
+    contrastRatio: Number(contrastRatio.toFixed(3)),
+    lumaDelta: Number(lumaDelta.toFixed(3)),
+    hueDeltaDeg: Number(hueDeltaDeg.toFixed(1)),
+    recommendations,
+  };
+}
+
+// ============================================================================
+// DETERMINISTIC JITTERED CROWD / BACKGROUND-EXTRA SCATTER HELPER
+// ============================================================================
+
+export type CrowdZoneShape = "box" | "ellipse" | "arc";
+
+export type CrowdLayoutOptions = {
+  /** Number of background extras / units to place. */
+  count: number;
+  /** World-space center of the scatter zone `[x, z]`. */
+  center: [number, number];
+  /** Zone footprint shape (default `"ellipse"`). */
+  shape?: CrowdZoneShape;
+  /** Half-width / X radius of the zone (meters, default 8). */
+  radiusX?: number;
+  /** Half-depth / Z radius of the zone (meters, default 6). */
+  radiusZ?: number;
+  /** For `"arc"` shape: inner radius (meters, default `radiusX * 0.55`). */
+  innerRadius?: number;
+  /** For `"arc"` shape: `[startAngleRad, endAngleRad]` around center (default `[-PI*0.35, PI*0.35]`). */
+  arcAngles?: [number, number];
+  /** Minimum center-to-center spacing (meters, default 0.85) to prevent overlap and grid rows. */
+  minSpacing?: number;
+  /** Deterministic RNG seed (required for frame-independent parallel Remotion rendering). */
+  seed?: number;
+  /** Optional world-space point `[x, z]` that crowd units generally face (plus organic yaw jitter). */
+  faceTarget?: [number, number];
+  /** Base yaw (rad) if `faceTarget` is omitted (default 0). */
+  baseYawRad?: number;
+  /** Maximum organic yaw deviation around target facing (radians, default 0.48 rad ~27 deg). */
+  yawJitterRad?: number;
+  /** Uniform scale range `[min, max]` (default `[0.88, 1.14]`). */
+  scaleRange?: [number, number];
+  /** Subtle body lean / posture tilt range in radians (default 0.06 rad). */
+  maxLeanRad?: number;
+  /** Animation cycle speed multiplier range `[min, max]` (default `[0.85, 1.18]`). */
+  animSpeedRange?: [number, number];
+};
+
+export type CrowdUnitPlacement = {
+  index: number;
+  x: number;
+  y: number;
+  z: number;
+  normal: THREE.Vector3;
+  yawRad: number;
+  leanX: number;
+  leanZ: number;
+  heightScale: number;
+  widthScale: number;
+  /** Subtle per-unit albedo tint multiplier (in linear RGB near 1.0) so crowds avoid clone uniformity. */
+  colorTint: THREE.Color;
+  /** Deterministic phase offset in `[0, 2*PI)` for walk/idle/breathing/sway cycles. */
+  animPhase: number;
+  /** Deterministic speed multiplier so crowd motion never pulses in robotic lockstep. */
+  animSpeedMul: number;
+  /** Individual RNG seed derived per unit for secondary prop/wardrobe variation. */
+  unitSeed: number;
+};
+
+/**
+ * Generates deterministic, organically jittered crowd / background-extra placements grounded
+ * strictly on `surface.getY(x, z)`. Prevents uniform grid "pegs" by varying spacing, scale,
+ * yaw, lean, subtle wardrobe value/hue tint, and animation phase offsets.
+ */
+export function generateCrowdLayout(
+  surface: GroundingSurface,
+  opts: CrowdLayoutOptions,
+): CrowdUnitPlacement[] {
+  const count = Math.max(0, Math.floor(opts.count));
+  if (count === 0) return [];
+
+  const rng = seededRng(opts.seed ?? 4099);
+  const shape = opts.shape ?? "ellipse";
+  const [cx, cz] = opts.center;
+  const rx = Math.max(0.25, opts.radiusX ?? 8);
+  const rz = Math.max(0.25, opts.radiusZ ?? 6);
+  const minSpacing = Math.max(0.1, opts.minSpacing ?? 0.85);
+  const minSpacingSq = minSpacing * minSpacing;
+  const yawJitter = opts.yawJitterRad ?? 0.48;
+  const [minScale, maxScale] = opts.scaleRange ?? [0.88, 1.14];
+  const maxLean = opts.maxLeanRad ?? 0.06;
+  const [minSpd, maxSpd] = opts.animSpeedRange ?? [0.85, 1.18];
+
+  const placed: CrowdUnitPlacement[] = [];
+  const maxAttempts = count * 24;
+  let attempts = 0;
+
+  while (placed.length < count && attempts < maxAttempts) {
+    attempts++;
+    let x = cx;
+    let z = cz;
+
+    if (shape === "box") {
+      x = cx + (rng() * 2 - 1) * rx;
+      z = cz + (rng() * 2 - 1) * rz;
+    } else if (shape === "arc") {
+      const rIn = Math.max(0.05, opts.innerRadius ?? rx * 0.55);
+      const [a0, a1] = opts.arcAngles ?? [-Math.PI * 0.35, Math.PI * 0.35];
+      const ang = a0 + rng() * (a1 - a0);
+      const rad = Math.sqrt(rIn * rIn + rng() * Math.max(0.01, rx * rx - rIn * rIn));
+      x = cx + Math.sin(ang) * rad;
+      z = cz + Math.cos(ang) * rad * (rz / rx);
+    } else {
+      // Uniform-area disk/ellipse with organic clumping bias
+      const ang = rng() * Math.PI * 2;
+      const rad = Math.sqrt(rng());
+      x = cx + Math.cos(ang) * rad * rx;
+      z = cz + Math.sin(ang) * rad * rz;
+    }
+
+    // Enforce minimum spacing (gracefully relax after half budget if zone is packed)
+    const relax = attempts > maxAttempts * 0.55 ? 0.65 : 1.0;
+    const reqSq = minSpacingSq * relax * relax;
+    let tooClose = false;
+    for (let i = 0; i < placed.length; i++) {
+      const dx = placed[i].x - x;
+      const dz = placed[i].z - z;
+      if (dx * dx + dz * dz < reqSq) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (tooClose) continue;
+
+    const y = surface.getY(x, z);
+    const normal = surface.getNormal(x, z);
+    let baseYaw = opts.baseYawRad ?? 0;
+    if (opts.faceTarget) {
+      baseYaw = Math.atan2(opts.faceTarget[0] - x, opts.faceTarget[1] - z);
+    }
+    const yawRad = baseYaw + (rng() * 2 - 1) * yawJitter;
+    const heightScale = minScale + rng() * (maxScale - minScale);
+    const widthScale = heightScale * (0.93 + rng() * 0.14);
+
+    // Subtle organic tint variation (warm/cool shift + slight brightness jitter)
+    const val = 0.86 + rng() * 0.24;
+    const warm = (rng() - 0.5) * 0.08;
+    const colorTint = new THREE.Color().setRGB(
+      THREE.MathUtils.clamp(val + warm, 0.72, 1.15),
+      THREE.MathUtils.clamp(val, 0.72, 1.15),
+      THREE.MathUtils.clamp(val - warm, 0.72, 1.15),
+    );
+
+    placed.push({
+      index: placed.length,
+      x,
+      y,
+      z,
+      normal,
+      yawRad,
+      leanX: (rng() * 2 - 1) * maxLean,
+      leanZ: (rng() * 2 - 1) * maxLean,
+      heightScale,
+      widthScale,
+      colorTint,
+      animPhase: rng() * Math.PI * 2,
+      animSpeedMul: minSpd + rng() * (maxSpd - minSpd),
+      unitSeed: Math.floor(rng() * 1_000_000) + 1,
+    });
+  }
+
+  return placed;
+}
+

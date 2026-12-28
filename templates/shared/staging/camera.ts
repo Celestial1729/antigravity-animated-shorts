@@ -159,3 +159,5 @@ export function validateCutContinuity(
     warnings,
   };
 }
+
+export * from "../camera/cameraRig";

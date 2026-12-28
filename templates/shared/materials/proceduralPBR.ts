@@ -172,6 +172,20 @@ function scaleRGB(a: RGB, k: number): RGB {
   return [a[0] * k, a[1] * k, a[2] * k];
 }
 
+/**
+ * Anti-shimmer floor: prevents pure `#000` razor-high-contrast seams/mortar inside high-frequency
+ * tiled textures (which strobe and moiré during camera pans) by lifting ultra-dark crevices to at
+ * least `minFloor` of the surface base luminance.
+ */
+function softenCreviceColor(crevice: RGB, base: RGB, minFloor = 0.30): RGB {
+  const lumBase = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+  const lumCrev = 0.2126 * crevice[0] + 0.7152 * crevice[1] + 0.0722 * crevice[2];
+  const targetMin = lumBase * minFloor;
+  if (lumCrev >= targetMin) return crevice;
+  const lift = clamp01((targetMin - lumCrev) / Math.max(1e-3, lumBase - lumCrev));
+  return mixRGB(crevice, base, Math.max(lift * 0.72, 0.22));
+}
+
 function makeCanvas(w: number, h: number): HTMLCanvasElement {
   const cv = document.createElement("canvas");
   cv.width = w;
@@ -288,6 +302,7 @@ function configureTexture(
 /**
  * Clone texture handles with calibrated repeat counts derived from real-world mesh dimensions
  * so surfaces of different sizes never stretch or blur a shared procedural texture canvas.
+ * Explicitly retains trilinear mipmapping, wrapping, colorSpace, and max anisotropy.
  */
 export function cloneForWorldSize(
   set: PBRTextureSet,
@@ -298,7 +313,14 @@ export function cloneForWorldSize(
   const ry = Math.max(0.25, worldHeightMeters / set.tileMeters[1]);
   const cloneTex = (t: THREE.CanvasTexture) => {
     const c = t.clone();
+    c.wrapS = THREE.RepeatWrapping;
+    c.wrapT = THREE.RepeatWrapping;
     c.repeat.set(rx, ry);
+    c.colorSpace = t.colorSpace;
+    c.anisotropy = Math.max(t.anisotropy, defaultMaxAnisotropy);
+    c.generateMipmaps = true;
+    c.minFilter = THREE.LinearMipmapLinearFilter;
+    c.magFilter = THREE.LinearFilter;
     c.needsUpdate = true;
     return c;
   };
@@ -446,10 +468,10 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
 
   if (preset === "timberDeck") {
     defaultTile = [2.4, 2.4];
-    defaultNormalStrength = 3.2;
+    defaultNormalStrength = 2.9;
     const base = parseColor(opts.baseColor ?? "#7d5b42");
     const alt = parseColor(opts.accentColor ?? "#5b3f2b");
-    const seamC = parseColor(opts.creviceColor ?? "#1b130e");
+    const seamC = softenCreviceColor(parseColor(opts.creviceColor ?? "#2c2018"), base, 0.32);
     const planks = 8;
     for (let y = 0; y < size; y++) {
       const v = y / size;
@@ -460,13 +482,15 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
         const rowHash = hash2Periodic(pRow, 3, planks, 11, seed);
         const buttOff = hash2Periodic(pRow, 7, planks, 17, seed + 19);
         const pu = (u + buttOff) % 1;
-        const seamH = smoothstep(0.0, 0.045, pv) * smoothstep(0.0, 0.045, 1 - pv);
-        const seamV = smoothstep(0.0, 0.012, pu) * smoothstep(0.0, 0.012, 1 - pu);
+        // Softened bevel transitions prevent razor-line mipmap shimmer during oblique pans
+        const seamH = smoothstep(0.012, 0.068, pv) * smoothstep(0.012, 0.068, 1 - pv);
+        const seamV = smoothstep(0.008, 0.032, pu) * smoothstep(0.008, 0.032, 1 - pu);
         const seam = seamH * seamV;
 
+        const macroBreak = 0.89 + fbm2D(u, v, 2, 2, 3, seed + 307) * 0.22;
         const warp = fbm2D(u, v, 4, 8, 3, seed + 31) * 0.06;
-        const grain = fbm2D(u, (v + warp) % 1, 6, 48, 4, seed + pRow * 37);
-        const fineFiber = valueNoise2D(u, v, 16, 128, seed + 71);
+        const grain = fbm2D(u, (v + warp) % 1, 6, 40, 4, seed + pRow * 37);
+        const fineFiber = valueNoise2D(u, v, 14, 96, seed + 71);
         // Deterministic knots per plank
         const knotU = hash2Periodic(pRow, 13, planks, 23, seed + 43);
         const knotD = Math.hypot((u - knotU + 1.5) % 1 - 0.5, (pv - 0.5) * 0.25);
@@ -474,14 +498,14 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
 
         const dampPatch = smoothstep(0.54, 0.78, fbm2D(u, v, 3, 3, 3, seed + 211)) * damp;
         const plankTone = mixRGB(base, alt, 0.25 + rowHash * 0.55);
-        let col = scaleRGB(plankTone, 0.78 + grain * 0.34 + (fineFiber - 0.5) * 0.10);
-        col = mixRGB(col, seamC, knot * 0.45);
-        col = scaleRGB(col, 1.0 - dampPatch * 0.28);
-        col = mixRGB(seamC, col, seam);
+        let col = scaleRGB(plankTone, (0.79 + grain * 0.32 + (fineFiber - 0.5) * 0.08) * macroBreak);
+        col = mixRGB(col, seamC, knot * 0.42);
+        col = scaleRGB(col, 1.0 - dampPatch * 0.26);
+        col = mixRGB(seamC, col, 0.28 + 0.72 * seam);
 
         const i = y * size + x;
-        height[i] = seam * (0.45 + grain * 0.38 + fineFiber * 0.12 - knot * 0.25);
-        rough[i] = clamp01(lerp(0.88, 0.58 + (1 - grain) * 0.24, seam) - dampPatch * 0.34);
+        height[i] = seam * (0.46 + grain * 0.36 + fineFiber * 0.10 - knot * 0.22) + (1 - seam) * 0.14;
+        rough[i] = clamp01(lerp(0.86, 0.58 + (1 - grain) * 0.24, seam) - dampPatch * 0.34);
         const k = i * 4;
         px[k] = clamp01(col[0] / 255) * 255;
         px[k + 1] = clamp01(col[1] / 255) * 255;
@@ -494,23 +518,24 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
     defaultNormalStrength = 2.4;
     const paint = parseColor(opts.baseColor ?? "#8a3228");
     const underWood = parseColor(opts.accentColor ?? "#6b4b34");
-    const grimeC = parseColor(opts.creviceColor ?? "#221614");
+    const grimeC = softenCreviceColor(parseColor(opts.creviceColor ?? "#2c1e1a"), paint, 0.28);
     for (let y = 0; y < size; y++) {
       const v = y / size;
       for (let x = 0; x < size; x++) {
         const u = x / size;
-        const brush = fbm2D(u, v, 36, 6, 4, seed + 13);
+        const macroBreak = 0.90 + fbm2D(u, v, 2, 2, 3, seed + 311) * 0.20;
+        const brush = fbm2D(u, v, 32, 6, 4, seed + 13);
         const wearNoise = fbm2D(u, v, 6, 6, 4, seed + 89);
         const edgeBand = 1 - smoothstep(0.0, 0.11, v) * smoothstep(0.0, 0.11, 1 - v);
         const chip = smoothstep(0.58, 0.74, wearNoise * 0.78 + edgeBand * 0.42);
         const streak = smoothstep(0.62, 0.85, fbm2D(u, v, 14, 3, 3, seed + 149)) * (1 - v) * grime;
 
-        let col = scaleRGB(paint, 0.85 + brush * 0.25);
-        col = mixRGB(col, scaleRGB(underWood, 0.82 + brush * 0.3), chip * 0.85);
-        col = mixRGB(col, grimeC, streak * 0.55 + edgeBand * grime * 0.35);
+        let col = scaleRGB(paint, (0.85 + brush * 0.24) * macroBreak);
+        col = mixRGB(col, scaleRGB(underWood, 0.82 + brush * 0.28), chip * 0.82);
+        col = mixRGB(col, grimeC, streak * 0.52 + edgeBand * grime * 0.34);
 
         const i = y * size + x;
-        height[i] = 0.6 + brush * 0.25 - chip * 0.32 - edgeBand * 0.15;
+        height[i] = 0.6 + brush * 0.24 - chip * 0.30 - edgeBand * 0.14;
         rough[i] = clamp01(0.42 + brush * 0.18 + chip * 0.34 + streak * 0.2);
         const k = i * 4;
         px[k] = clamp01(col[0] / 255) * 255;
@@ -520,13 +545,14 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
       }
     }
   } else if (preset === "masonryStone") {
-    defaultTile = [2.2, 2.2];
-    defaultNormalStrength = 3.8;
+    defaultTile = [2.4, 2.4];
+    defaultNormalStrength = 3.2;
     const base = parseColor(opts.baseColor ?? "#86827c");
     const moss = parseColor(opts.accentColor ?? "#4e5e46");
-    const mortarC = parseColor(opts.creviceColor ?? "#2c2a2a");
+    // Anti-shimmer softened mortar contrast (never pure #000 razor grids)
+    const mortarC = softenCreviceColor(parseColor(opts.creviceColor ?? "#43403c"), base, 0.38);
     const cols = 4;
-    const rows = 8;
+    const rows = 7;
     for (let y = 0; y < size; y++) {
       const v = y / size;
       for (let x = 0; x < size; x++) {
@@ -536,27 +562,36 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
         const su = (u * cols + stagger) % cols;
         const cIdx = Math.floor(su);
         const fu = su - cIdx;
-        const fv = (v * rows) - rIdx;
+        const fv = v * rows - rIdx;
 
-        const jitter = (fbm2D(u, v, 12, 12, 3, seed + 17) - 0.5) * 0.05;
-        const mH = smoothstep(0.03, 0.10, fv + jitter) * smoothstep(0.03, 0.10, 1 - fv - jitter);
-        const mV = smoothstep(0.025, 0.08, fu + jitter) * smoothstep(0.025, 0.08, 1 - fu - jitter);
+        // Broader, softly feathered mortar joints filter cleanly through mipmaps without moiré
+        const jitter = (fbm2D(u, v, 10, 10, 3, seed + 17) - 0.5) * 0.045;
+        const mH = smoothstep(0.042, 0.135, fv + jitter) * smoothstep(0.042, 0.135, 1 - fv - jitter);
+        const mV = smoothstep(0.036, 0.115, fu + jitter) * smoothstep(0.036, 0.115, 1 - fu - jitter);
         const stoneMask = mH * mV;
 
+        const macroBreak = 0.85 + fbm2D(u, v, 2, 2, 3, seed + 313) * 0.30;
         const blockVar = hash2Periodic(cIdx, rIdx, cols, rows, seed + 59);
-        const speckle = fbm2D(u, v, 18, 18, 4, seed + 107);
-        const micro = valueNoise2D(u, v, 64, 64, seed + 163);
-        const mossMask = smoothstep(0.56, 0.78, fbm2D(u, v, 4, 4, 3, seed + 223) + (1 - stoneMask) * 0.25) * 0.45;
+        const speckle = fbm2D(u, v, 16, 16, 4, seed + 107);
+        const micro = valueNoise2D(u, v, 48, 48, seed + 163);
+        const mossMask =
+          smoothstep(0.56, 0.78, fbm2D(u, v, 4, 4, 3, seed + 223) + (1 - stoneMask) * 0.22) * 0.42;
         const waterDark = smoothstep(0.32, 0.0, v) * grime;
 
-        let col = scaleRGB(base, 0.74 + blockVar * 0.34 + (speckle - 0.5) * 0.26 + (micro - 0.5) * 0.14);
+        let col = scaleRGB(
+          base,
+          (0.76 + blockVar * 0.30 + (speckle - 0.5) * 0.24 + (micro - 0.5) * 0.11) * macroBreak,
+        );
         col = mixRGB(col, moss, mossMask);
-        col = mixRGB(mortarC, col, stoneMask);
-        col = scaleRGB(col, 1.0 - waterDark * 0.42);
+        col = mixRGB(mortarC, col, 0.26 + 0.74 * stoneMask);
+        col = scaleRGB(col, 1.0 - waterDark * 0.38);
 
         const i = y * size + x;
-        height[i] = stoneMask * (0.52 + speckle * 0.34 + micro * 0.14) + (1 - stoneMask) * 0.12;
-        rough[i] = clamp01(lerp(0.95, 0.74 + (1 - speckle) * 0.2, stoneMask) - waterDark * 0.32);
+        height[i] = stoneMask * (0.52 + speckle * 0.32 + micro * 0.12) + (1 - stoneMask) * 0.22;
+        rough[i] = clamp01(
+          lerp(0.92, 0.72 + (1 - speckle) * 0.18 + (1 - macroBreak) * 0.12, stoneMask) -
+            waterDark * 0.30,
+        );
         const k = i * 4;
         px[k] = clamp01(col[0] / 255) * 255;
         px[k + 1] = clamp01(col[1] / 255) * 255;
@@ -565,27 +600,29 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
       }
     }
   } else if (preset === "agedPlaster") {
-    defaultTile = [3.0, 3.0];
-    defaultNormalStrength = 1.9;
+    defaultTile = [3.2, 3.2];
+    defaultNormalStrength = 1.85;
     const base = parseColor(opts.baseColor ?? "#dfd3be");
     const warm = parseColor(opts.accentColor ?? "#bfb097");
-    const grimeC = parseColor(opts.creviceColor ?? "#5b5147");
+    const grimeC = softenCreviceColor(parseColor(opts.creviceColor ?? "#5b5147"), base, 0.35);
     for (let y = 0; y < size; y++) {
       const v = y / size;
       for (let x = 0; x < size; x++) {
         const u = x / size;
+        const macroBreak = 0.89 + fbm2D(u, v, 2, 2, 3, seed + 331) * 0.22;
         const mottle = fbm2D(u, v, 4, 4, 4, seed + 11);
         const trowel = fbm2D(u, v, 14, 18, 3, seed + 47);
-        const rainStreak = smoothstep(0.55, 0.85, fbm2D(u, v, 18, 2, 3, seed + 83)) * smoothstep(0.1, 0.9, 1 - v);
-        const topEave = smoothstep(0.75, 1.0, v) * grime * 0.55;
-        const baseDirt = smoothstep(0.24, 0.0, v) * grime * 0.72;
+        const rainStreak =
+          smoothstep(0.55, 0.85, fbm2D(u, v, 16, 2, 3, seed + 83)) * smoothstep(0.1, 0.9, 1 - v);
+        const topEave = smoothstep(0.75, 1.0, v) * grime * 0.52;
+        const baseDirt = smoothstep(0.24, 0.0, v) * grime * 0.68;
 
         let col = mixRGB(base, warm, mottle * 0.7);
-        col = scaleRGB(col, 0.92 + (trowel - 0.5) * 0.14);
+        col = scaleRGB(col, (0.92 + (trowel - 0.5) * 0.14) * macroBreak);
         col = mixRGB(col, grimeC, clamp01(rainStreak * 0.22 + topEave + baseDirt));
 
         const i = y * size + x;
-        height[i] = 0.5 + (trowel - 0.5) * 0.35 + (mottle - 0.5) * 0.25;
+        height[i] = 0.5 + (trowel - 0.5) * 0.34 + (mottle - 0.5) * 0.24;
         rough[i] = clamp01(0.84 + (1 - trowel) * 0.12 - baseDirt * 0.12);
         const k = i * 4;
         px[k] = clamp01(col[0] / 255) * 255;
@@ -595,13 +632,14 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
       }
     }
   } else if (preset === "roofTiles") {
-    defaultTile = [1.8, 1.8];
-    defaultNormalStrength = 4.2;
+    defaultTile = [2.0, 2.0];
+    defaultNormalStrength = 3.5;
     const base = parseColor(opts.baseColor ?? "#424a58");
     const moss = parseColor(opts.accentColor ?? "#4d5e48");
-    const shadowC = parseColor(opts.creviceColor ?? "#171a22");
-    const cols = 10;
-    const rows = 8;
+    // Anti-moiré softened lap shadows (avoid razor-dark frequency bands on tiled roofs)
+    const shadowC = softenCreviceColor(parseColor(opts.creviceColor ?? "#232833"), base, 0.36);
+    const cols = 8;
+    const rows = 7;
     for (let y = 0; y < size; y++) {
       const v = y / size;
       for (let x = 0; x < size; x++) {
@@ -610,20 +648,21 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
         const cIdx = Math.floor(u * cols);
         const fu = (u * cols) % 1;
         const fv = (v * rows) % 1;
-        // Curved concave/convex course profile + horizontal overlapping lip shadow
+        const macroBreak = 0.86 + fbm2D(u, v, 2, 2, 3, seed + 347) * 0.28;
+        // Curved concave/convex course profile + softly feathered overlapping lip shadow
         const barrel = 0.5 + 0.5 * Math.cos((fu - 0.5) * Math.PI * 2);
-        const lapLip = smoothstep(0.0, 0.14, fv);
+        const lapLip = smoothstep(0.0, 0.22, fv);
         const tileVar = hash2Periodic(cIdx, rIdx, cols, rows, seed + 37);
         const weather = fbm2D(u, v, 5, 5, 4, seed + 127);
-        const mossK = smoothstep(0.62, 0.82, weather + (1 - barrel) * 0.18) * 0.35;
+        const mossK = smoothstep(0.60, 0.82, weather + (1 - barrel) * 0.16) * 0.34;
 
-        let col = scaleRGB(base, 0.72 + tileVar * 0.32 + barrel * 0.24);
+        let col = scaleRGB(base, (0.76 + tileVar * 0.26 + barrel * 0.20) * macroBreak);
         col = mixRGB(col, moss, mossK);
-        col = mixRGB(shadowC, col, 0.32 + 0.68 * lapLip);
+        col = mixRGB(shadowC, col, 0.42 + 0.58 * lapLip);
 
         const i = y * size + x;
-        height[i] = clamp01((barrel * 0.55 + fv * 0.45) * (0.4 + 0.6 * lapLip));
-        rough[i] = clamp01(0.46 + (1 - barrel) * 0.22 + weather * 0.22 + mossK * 0.2);
+        height[i] = clamp01((barrel * 0.50 + fv * 0.50) * (0.48 + 0.52 * lapLip));
+        rough[i] = clamp01(0.48 + (1 - barrel) * 0.20 + weather * 0.22 + mossK * 0.18);
         const k = i * 4;
         px[k] = clamp01(col[0] / 255) * 255;
         px[k + 1] = clamp01(col[1] / 255) * 255;
@@ -632,29 +671,38 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
       }
     }
   } else if (preset === "rockStrata") {
-    defaultTile = [6.0, 6.0];
-    defaultNormalStrength = 4.0;
-    const rock = parseColor(opts.baseColor ?? "#5b5d66");
-    const foliage = parseColor(opts.accentColor ?? "#425844");
-    const crackC = parseColor(opts.creviceColor ?? "#202229");
+    defaultTile = [7.5, 7.5];
+    defaultNormalStrength = 3.8;
+    const rock = parseColor(opts.baseColor ?? "#6e655c");
+    const scree = parseColor(opts.accentColor ?? "#4d5646");
+    const crackC = softenCreviceColor(parseColor(opts.creviceColor ?? "#2c2927"), rock, 0.34);
     for (let y = 0; y < size; y++) {
       const v = y / size;
       for (let x = 0; x < size; x++) {
         const u = x / size;
-        const warp = fbm2D(u, v, 4, 4, 3, seed + 23) * 0.18;
-        const strata = 0.5 + 0.5 * Math.sin(((v + warp) * 7.0) * Math.PI * 2);
-        const crag = ridgedFbm2D(u, v, 5, 5, 4, seed + 61);
-        const w = worley2D(u, v, 6, 6, seed + 131);
-        const fissure = smoothstep(0.0, 0.14, w.edge);
-        const veg = smoothstep(0.55, 0.82, fbm2D(u, v, 3, 3, 4, seed + 251) + strata * 0.18) * 0.45;
+        // Multi-scale macro -> mid -> micro organic terrain fBM (no cobble-grid moiré or smooth plastic dunes)
+        const macro = fbm2D(u, v, 2, 2, 3, seed + 19);
+        const warpU = (u + (macro - 0.5) * 0.22 + 1) % 1;
+        const warpV = (v + fbm2D(u, v, 3, 3, 3, seed + 43) * 0.24) % 1;
+        // Warped natural sedimentary bedding without rigid horizontal striping
+        const strataField = fbm2D(warpU, warpV, 3, 10, 4, seed + 61);
+        const crag = ridgedFbm2D(warpU, warpV, 6, 6, 4, seed + 109);
+        const screeGrain = fbm2D(u, v, 20, 20, 3, seed + 173);
+        const microGrit = valueNoise2D(u, v, 56, 56, seed + 229);
+        // Natural weathered fissures from ridged crevices (softly bounded against shimmer)
+        const fissure = smoothstep(0.18, 0.52, crag);
+        const veg = smoothstep(0.52, 0.80, fbm2D(u, v, 3, 3, 4, seed + 251) + (1 - crag) * 0.16) * 0.44;
 
-        let col = scaleRGB(rock, 0.65 + strata * 0.25 + crag * 0.35);
-        col = mixRGB(col, foliage, veg);
-        col = mixRGB(crackC, col, 0.35 + 0.65 * fissure);
+        let col = scaleRGB(
+          rock,
+          0.68 + macro * 0.24 + strataField * 0.24 + (screeGrain - 0.5) * 0.18 + (microGrit - 0.5) * 0.08,
+        );
+        col = mixRGB(col, scree, veg);
+        col = mixRGB(crackC, col, 0.36 + 0.64 * fissure);
 
         const i = y * size + x;
-        height[i] = clamp01((crag * 0.58 + strata * 0.24 + (1 - w.f1) * 0.18) * (0.4 + 0.6 * fissure));
-        rough[i] = clamp01(0.84 + (1 - crag) * 0.14);
+        height[i] = clamp01(macro * 0.22 + crag * 0.42 + strataField * 0.22 + screeGrain * 0.14);
+        rough[i] = clamp01(0.80 + (1 - crag) * 0.14 + (microGrit - 0.5) * 0.06);
         const k = i * 4;
         px[k] = clamp01(col[0] / 255) * 255;
         px[k + 1] = clamp01(col[1] / 255) * 255;
@@ -791,35 +839,37 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
       }
     }
   } else {
-    // "translucentPaper" — fibrous paper / woven cloth with optional dark structural lattice frame
+    // "translucentPaper" — fibrous paper / woven cloth with optional softened structural lattice frame
     defaultTile = [1.5, 1.5];
     defaultNormalStrength = 1.6;
     const base = parseColor(opts.baseColor ?? "#f2e5c6");
     const fiberC = parseColor(opts.accentColor ?? "#d7c39a");
-    const frameC = parseColor(opts.creviceColor ?? "#261d17");
+    const frameC = softenCreviceColor(parseColor(opts.creviceColor ?? "#3a2d24"), base, 0.24);
     const lattice = Math.max(0, Math.round(opts.latticeCells ?? 0));
     for (let y = 0; y < size; y++) {
       const v = y / size;
       for (let x = 0; x < size; x++) {
         const u = x / size;
-        const weaveX = fbm2D(u, v, 32, 6, 3, seed + 17);
-        const weaveY = fbm2D(u, v, 6, 32, 3, seed + 41);
+        const macroBreak = 0.94 + fbm2D(u, v, 2, 2, 2, seed + 353) * 0.12;
+        const weaveX = fbm2D(u, v, 28, 6, 3, seed + 17);
+        const weaveY = fbm2D(u, v, 6, 28, 3, seed + 41);
         const pulp = fbm2D(u, v, 8, 8, 4, seed + 83);
         let col = mixRGB(base, fiberC, 0.25 + 0.5 * ((weaveX + weaveY) * 0.5));
-        col = scaleRGB(col, 0.90 + pulp * 0.18);
+        col = scaleRGB(col, (0.90 + pulp * 0.16) * macroBreak);
 
         let isBar = 0;
         if (lattice > 0) {
           const fu = (u * lattice) % 1;
           const fv = (v * lattice) % 1;
           const bar = Math.min(fu, 1 - fu, fv, 1 - fv);
-          isBar = 1 - smoothstep(0.045, 0.065, bar);
+          // Wider anti-aliased bevel prevents lattice bars from strobing on camera motion
+          isBar = 1 - smoothstep(0.042, 0.082, bar);
           col = mixRGB(col, frameC, isBar);
         }
 
         const i = y * size + x;
-        height[i] = isBar > 0.5 ? 0.92 : 0.35 + (weaveX + weaveY) * 0.18 + pulp * 0.12;
-        rough[i] = isBar > 0.5 ? 0.65 : clamp01(0.82 + pulp * 0.12);
+        height[i] = isBar > 0.5 ? 0.90 : 0.35 + (weaveX + weaveY) * 0.18 + pulp * 0.12;
+        rough[i] = isBar > 0.5 ? 0.68 : clamp01(0.82 + pulp * 0.12);
         const k = i * 4;
         px[k] = clamp01(col[0] / 255) * 255;
         px[k + 1] = clamp01(col[1] / 255) * 255;
@@ -914,6 +964,180 @@ export function createPBRMaterial(opts: PBRMaterialOptions): THREE.MeshStandardM
     // HDR-safe emissive ceiling so backlit surfaces glow warm/colored instead of clipping flat white
     mat.emissiveIntensity = Math.min(opts.emissiveIntensity ?? 0.85, 1.65);
   }
+  return mat;
+}
+
+// ============================================================================
+// 3B. MACRO-TO-MICRO BLENDED PROCEDURAL TERRAIN MATERIAL (SLOPE + ELEVATION)
+// ============================================================================
+
+export type BlendedTerrainOptions = {
+  /** Low-basin / valley floor albedo (soil, scrub, dry grass, coastal sand). */
+  valleyColor?: THREE.ColorRepresentation;
+  /** Mid-elevation gentle slope albedo (earth, scree, meadow, sandstone). */
+  midSlopeColor?: THREE.ColorRepresentation;
+  /** Steep cliff / exposed bedrock color driven by world normal steepness. */
+  cliffColor?: THREE.ColorRepresentation;
+  /** Upper ridge / crest accent color driven by world elevation Y. */
+  crestColor?: THREE.ColorRepresentation;
+  /** World Y height where valley transitions into mid-slope (default 0 m). */
+  valleyMaxY?: number;
+  /** World Y height where high ridge / crest tint begins (default 14 m). */
+  crestMinY?: number;
+  /** World Y height where high ridge / crest tint reaches peak (default 34 m). */
+  crestMaxY?: number;
+  /** Macro world-space breakup patch wavelength in meters (default 42 m — kills tile repetition). */
+  macroScaleMeters?: number;
+  /** Mid-scale geological variation wavelength in meters (default 12 m). */
+  midScaleMeters?: number;
+  /** Micro PBR normal relief strength (default 1.15). */
+  normalScale?: number;
+  /** World size `[widthM, depthM]` to calibrate underlying micro rockStrata UV tiling. */
+  worldSize?: [number, number];
+  /** Resolution of underlying micro rockStrata PBR textures (default 512). */
+  size?: 256 | 512 | 1024;
+  seed?: number;
+};
+
+/**
+ * Builds a universal multi-scale procedural terrain `MeshStandardMaterial` that blends
+ * macro world-space noise, mid-scale slope/elevation geology, and micro PBR normal/roughness
+ * detail. Wide landscapes read with authentic rocky strata and organic depth instead of
+ * smooth plastic dunes or visibly tiled cobble grids.
+ */
+export function createBlendedTerrainMaterial(
+  opts: BlendedTerrainOptions = {},
+): THREE.MeshStandardMaterial {
+  const seed = opts.seed ?? 503;
+  const set = createPBRTextureSet({
+    preset: "rockStrata",
+    size: opts.size ?? 512,
+    seed,
+    // Keep underlying micro map neutral grey-stone so world-space macro/slope/elevation drives palette cleanly
+    baseColor: "#a8a49c",
+    accentColor: "#8c8b82",
+    creviceColor: "#585550",
+    worldSize: opts.worldSize ?? [140, 140],
+    tileMeters: [8.5, 8.5],
+  });
+
+  const nScale = opts.normalScale ?? 1.15;
+  const mat = new THREE.MeshStandardMaterial({
+    map: set.map,
+    normalMap: set.normalMap,
+    normalScale: new THREE.Vector2(nScale, nScale),
+    roughnessMap: set.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.03,
+  });
+
+  const uniforms = {
+    uValleyCol: { value: new THREE.Color(opts.valleyColor ?? "#6b6553") },
+    uMidCol: { value: new THREE.Color(opts.midSlopeColor ?? "#867661") },
+    uCliffCol: { value: new THREE.Color(opts.cliffColor ?? "#54504d") },
+    uCrestCol: { value: new THREE.Color(opts.crestColor ?? "#9c907e") },
+    uElevParams: {
+      value: new THREE.Vector3(
+        opts.valleyMaxY ?? 0.0,
+        opts.crestMinY ?? 14.0,
+        opts.crestMaxY ?? 34.0,
+      ),
+    },
+    uScaleParams: {
+      value: new THREE.Vector2(
+        1.0 / Math.max(4.0, opts.macroScaleMeters ?? 42.0),
+        1.0 / Math.max(2.0, opts.midScaleMeters ?? 12.0),
+      ),
+    },
+  };
+
+  mat.customProgramCacheKey = () => "universal_blended_terrain_v3";
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        /* glsl */ `
+        #include <common>
+        varying vec3 vTerrainWorldPos;
+        varying vec3 vTerrainWorldNorm;
+        `,
+      )
+      .replace(
+        "#include <worldpos_vertex>",
+        /* glsl */ `
+        #include <worldpos_vertex>
+        vTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vTerrainWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
+        `,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        /* glsl */ `
+        #include <common>
+        uniform vec3 uValleyCol;
+        uniform vec3 uMidCol;
+        uniform vec3 uCliffCol;
+        uniform vec3 uCrestCol;
+        uniform vec3 uElevParams;
+        uniform vec2 uScaleParams;
+        varying vec3 vTerrainWorldPos;
+        varying vec3 vTerrainWorldNorm;
+
+        float trHash2(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float trNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(trHash2(i + vec2(0.0, 0.0)), trHash2(i + vec2(1.0, 0.0)), u.x),
+            mix(trHash2(i + vec2(0.0, 1.0)), trHash2(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+        float trFbm(vec2 p) {
+          float s = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 3; i++) {
+            s += a * trNoise(p);
+            p = p * 2.03 + vec2(17.3, 9.1);
+            a *= 0.5;
+          }
+          return s;
+        }
+        `,
+      )
+      .replace(
+        "#include <map_fragment>",
+        /* glsl */ `
+        #include <map_fragment>
+        {
+          vec2 wp = vTerrainWorldPos.xz;
+          float macroN = trFbm(wp * uScaleParams.x);
+          float midN = trFbm(wp * uScaleParams.y + vec2(3.7, -5.2));
+          float strataN = trNoise(vec2(wp.x * uScaleParams.y * 0.45, vTerrainWorldPos.y * 0.38 + macroN * 2.4));
+
+          float upDot = abs(normalize(vTerrainWorldNorm).y);
+          float steepness = smoothstep(0.16, 0.52, 1.0 - upDot + (midN - 0.5) * 0.14);
+          float valleyT = smoothstep(uElevParams.x - 4.0, uElevParams.x + 7.0, vTerrainWorldPos.y + (macroN - 0.5) * 5.0);
+          float crestT = smoothstep(uElevParams.y, max(uElevParams.y + 1.0, uElevParams.z), vTerrainWorldPos.y + (macroN - 0.5) * 6.0);
+
+          vec3 baseTerrain = mix(uValleyCol, uMidCol, valleyT);
+          baseTerrain = mix(baseTerrain, uCrestCol, crestT * 0.72);
+          baseTerrain = mix(baseTerrain, uCliffCol, steepness * 0.88);
+          // Macro breakup + geological strata bands kill any visible UV tiling across wide vistas
+          float shadeBreak = 0.78 + macroN * 0.30 + (midN - 0.5) * 0.16 + (strataN - 0.5) * 0.12;
+          vec3 microGrain = clamp(diffuseColor.rgb / 0.38, 0.55, 1.48);
+          diffuseColor.rgb = baseTerrain * shadeBreak * mix(vec3(1.0), microGrain, 0.58);
+        }
+        `,
+      );
+  };
+
   return mat;
 }
 

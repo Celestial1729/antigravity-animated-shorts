@@ -1,21 +1,122 @@
-// usage: node scripts/bridge-stills.mjs <outPrefix> <frame,frame,...> [scale]  (bundles once, GPU via ANGLE, jpeg)
-// BRIDGE_ENTRY=src/sandboxes/<name>/index.tsx renders a sandbox copy instead of the main project entry.
+// Universal Pre-Render Stills & Consecutive-Frame Pan Strip QA Helper
+// Usage:
+//   Key-beat stills:
+//     node scripts/bridge-stills.mjs <outPrefix> <frame,frame,...> [scale=0.5]
+//   Consecutive-frame pan strip (5-6 back-to-back frames during fastest camera move):
+//     node scripts/bridge-stills.mjs <outPrefix> --pan-strip <startFrame> [count=6] [scale=0.5]
+//
+// Env overrides:
+//   BRIDGE_ENTRY=src/index.ts        Entry point to bundle
+//   BRIDGE_COMP=BridgeShort          Remotion composition ID
+//   CHROME_EXECUTABLE=/path/to/bin   Optional explicit browser binary (auto-detected if omitted)
+//   REMOTION_GL=angle|swiftshader    WebGL backend (defaults to angle on Windows/macOS, swiftshader on Linux)
+//   REMOTION_TMP=/big/tmp/dir        Temp bundle directory
 import fs from "node:fs";
-// each bundle copies public/ (~1.3 GB) into the temp dir; C: is full, so keep bundles on D:
-// Remotion bundles fill the temp folder (~1.3 GB each): set REMOTION_TMP to a folder on a big drive
-if (process.env.REMOTION_TMP) { fs.mkdirSync(process.env.REMOTION_TMP, { recursive: true }); process.env.TEMP = process.env.TMP = process.env.REMOTION_TMP; }
+import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { bundle } from "@remotion/bundler";
 import { renderStill, selectComposition } from "@remotion/renderer";
-import path from "node:path";
-const [prefix, frames, scale = "0.5"] = process.argv.slice(2);
-const browserExecutable = "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const chromiumOptions = { gl: "angle" };
-const serveUrl = await bundle({ entryPoint: path.resolve(process.env.BRIDGE_ENTRY || "src/index.ts"), publicDir: path.resolve("public") });
-const composition = await selectComposition({ serveUrl, id: "BridgeShort", browserExecutable, chromiumOptions });
-const onBrowserLog = (l) => { if (l.type === "error" || l.type === "warning") console.log(`[${l.type}]`, l.text.slice(0, 300)); };
-for (const f of frames.split(",").map(Number)) {
+
+if (process.env.REMOTION_TMP) {
+  fs.mkdirSync(process.env.REMOTION_TMP, { recursive: true });
+  process.env.TEMP = process.env.TMP = process.env.REMOTION_TMP;
+}
+
+function detectBrowserExecutable() {
+  if (process.env.CHROME_EXECUTABLE && fs.existsSync(process.env.CHROME_EXECUTABLE)) {
+    return process.env.CHROME_EXECUTABLE;
+  }
+  const candidates =
+    process.platform === "win32"
+      ? ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe"]
+      : process.platform === "darwin"
+        ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+        : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
+const args = process.argv.slice(2);
+const prefix = args[0];
+if (!prefix || !args[1]) {
+  console.error(
+    "Usage:\n  node scripts/bridge-stills.mjs <outPrefix> <f1,f2,...> [scale=0.5]\n  node scripts/bridge-stills.mjs <outPrefix> --pan-strip <startFrame> [count=6] [scale=0.5]",
+  );
+  process.exit(1);
+}
+
+let frameList = [];
+let scale = 0.5;
+let panStripMode = false;
+
+if (args[1] === "--pan-strip") {
+  panStripMode = true;
+  const startFrame = Number(args[2]);
+  const count = Math.max(2, Math.min(12, Number(args[3] ?? 6)));
+  scale = Number(args[4] ?? 0.5);
+  for (let i = 0; i < count; i++) frameList.push(startFrame + i);
+} else {
+  frameList = args[1].split(",").map(Number);
+  scale = Number(args[2] ?? 0.5);
+}
+
+const browserExecutable = detectBrowserExecutable();
+const gl = process.env.REMOTION_GL || (process.platform === "linux" ? "swiftshader" : "angle");
+const chromiumOptions = { gl };
+const compId = process.env.BRIDGE_COMP || "BridgeShort";
+const serveUrl = await bundle({
+  entryPoint: path.resolve(process.env.BRIDGE_ENTRY || "src/index.ts"),
+  publicDir: fs.existsSync(path.resolve("public")) ? path.resolve("public") : undefined,
+});
+const composition = await selectComposition({
+  serveUrl,
+  id: compId,
+  ...(browserExecutable ? { browserExecutable } : {}),
+  chromiumOptions,
+});
+const onBrowserLog = (l) => {
+  if (l.type === "error" || l.type === "warning") console.log(`[${l.type}]`, l.text.slice(0, 300));
+};
+
+const outDir = path.dirname(path.resolve(`${prefix}0.jpg`));
+fs.mkdirSync(outDir, { recursive: true });
+
+const renderedPaths = [];
+for (const f of frameList) {
   const t0 = Date.now();
-  await renderStill({ composition, serveUrl, frame: f, output: `${prefix}${f}.jpg`, imageFormat: "jpeg", jpegQuality: 88, scale: Number(scale),
-    browserExecutable, chromiumOptions, timeoutInMilliseconds: 180000, onBrowserLog });
+  const outPath = `${prefix}${f}.jpg`;
+  await renderStill({
+    composition,
+    serveUrl,
+    frame: f,
+    output: outPath,
+    imageFormat: "jpeg",
+    jpegQuality: 90,
+    scale,
+    ...(browserExecutable ? { browserExecutable } : {}),
+    chromiumOptions,
+    timeoutInMilliseconds: 180000,
+    onBrowserLog,
+  });
+  renderedPaths.push(outPath);
   console.log("still", f, ((Date.now() - t0) / 1000).toFixed(1) + "s");
+}
+
+// Assemble consecutive-frame horizontal inspection strip when --pan-strip is requested
+if (panStripMode && renderedPaths.length >= 2) {
+  const stripPath = `${prefix}pan_strip_${frameList[0]}_${frameList[frameList.length - 1]}.jpg`;
+  const ffArgs = ["-y"];
+  for (const p of renderedPaths) ffArgs.push("-i", p);
+  const filters = renderedPaths.map(
+    (_, i) =>
+      `[${i}:v]drawbox=x=0:y=0:w=135:h=34:color=black@0.72:t=fill,drawtext=text='f${frameList[i]}':x=10:y=8:fontsize=20:fontcolor=yellow[v${i}]`,
+  );
+  const concatInputs = renderedPaths.map((_, i) => `[v${i}]`).join("");
+  filters.push(`${concatInputs}hstack=inputs=${renderedPaths.length}[out]`);
+  ffArgs.push("-filter_complex", filters.join(";"), "-map", "[out]", "-q:v", "3", stripPath);
+  try {
+    execFileSync("ffmpeg", ffArgs, { stdio: "pipe" });
+    console.log("pan strip saved:", stripPath);
+  } catch (err) {
+    console.warn("Could not composite pan strip via ffmpeg (individual consecutive stills were saved):", err?.message ?? err);
+  }
 }

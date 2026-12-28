@@ -1,41 +1,78 @@
 /**
- * Locked Universal Post-Processing Pipeline & Selective Ink Separation Contract
- * -----------------------------------------------------------------------------
+ * Locked Universal Post-Processing Pipeline, Anti-Aliasing & Selective Ink Separation Contract
+ * --------------------------------------------------------------------------------------------
  * Enforces the exact shared composer pass order for every 2D-in-3D animated short:
  *
- *   1. 3D Scene Render (lit PBR materials + mood lighting + FogExp2)
- *   2. Selective Ink Outlines (`InkPass` — hero foreground only; distant terrain/foliage/
- *      water/sky/clouds/particles suppressed via `NOINK_LAYER` + distance-fog attenuation)
- *   3. Thin-Lens Depth of Field (`LensBlur.pre` -> `LensBlur.main`, pinned dynamically to
- *      active subject via `computeSubjectFocusDistance`)
- *   4. Selective HDR Bloom (`BloomEffect`, emissive threshold >= 0.95..1.05, `ADD` blend)
- *   5. Neutral Tone Mapping (`ToneMappingEffect`, `ToneMappingMode.NEUTRAL`)
- *   6. Color Grade / Contrast / Vignette (`GradeEffect`, synchronized to active `MoodPreset`)
- *   7. Subtle Anti-Banding Film Grain (`GrainEffect`, low ~0.0075 amplitude to eliminate
- *      8-bit sky/fog gradient banding without inflating bitrate)
+ *   1. 3D Scene Render (lit PBR materials + split-toned mood lighting + soft FogExp2)
+ *   2. Selective Ink Outlines (`InkPass` — hero foreground crisp; thresholds smoothly relaxed
+ *      with depth and interior architectural creases faded rapidly to prevent pan crawl/shimmer)
+ *   3. Thin-Lens Depth of Field (`LensBlur.pre` -> `LensBlur.main`, pinned dynamically every
+ *      frame to active subject via `computeSubjectFocusDistance`)
+ *   4. Selective HDR Bloom (`BloomEffect`, emissive threshold >= 1.12..1.20, `ADD` blend)
+ *   5. Cinematic Tone Mapping (`ToneMappingEffect`, `AGX` default or `ACES_FILMIC` / `NEUTRAL`)
+ *   6. Split-Toned Color Grade / Contrast / Vignette (`GradeEffect`, synchronized to active mood)
+ *   7. Optional Anti-Aliasing (`SMAAEffect` when scenes contain fine architectural grids)
+ *   8. Subtle Anti-Banding Film Grain (`GrainEffect`, ~0.006–0.0085 to eliminate 8-bit sky banding)
  *
- * Every pixel-sized parameter scales by `outputHeight / 1920`, keeping preview stills and
- * 2K vertical finals visually identical.
+ * Every pixel-sized parameter scales by `outputHeight / 1920`, keeping preview stills,
+ * supersampled captures, and 2K vertical finals visually identical.
  */
 import * as THREE from "three";
-import { BlendFunction, BloomEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import {
+  BlendFunction,
+  BloomEffect,
+  SMAAEffect,
+  SMAAPreset,
+  ToneMappingEffect,
+  ToneMappingMode,
+} from "postprocessing";
 import { InkPass, InkOptions, markNoInk, noInkFallback, NOINK } from "../../bridge/ink";
 import { LensBlur, GrainEffect } from "../../bridge/lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH } from "../../bridge/grade";
 import { getMoodPreset, MoodLike, MoodPreset } from "../lighting/moods";
 import { computeSubjectFocusDistance } from "../staging/camera";
 
-export { InkPass, markNoInk, noInkFallback, NOINK, LensBlur, GrainEffect, GradeEffect };
+export { InkPass, markNoInk, noInkFallback, NOINK, LensBlur, GrainEffect, GradeEffect, SMAAEffect, SMAAPreset };
 
 export const POST_CHAIN_ORDER = [
   "3D Scene",
-  "Selective Ink Outlines (InkPass)",
+  "Selective Ink Outlines (InkPass — depth-attenuated + rapid crease fade)",
   "Thin-Lens Depth of Field (LensBlur pre -> main)",
   "Selective HDR Bloom (BloomEffect ADD)",
-  "Tone Mapping (NEUTRAL)",
-  "Color Grade / Contrast / Vignette (GradeEffect)",
+  "Cinematic Tone Mapping (AgX / ACESFilmic)",
+  "Split-Toned Color Grade / Contrast / Vignette (GradeEffect)",
+  "Optional Morphological Anti-Aliasing (SMAAEffect)",
   "Subtle Anti-Banding Film Grain (GrainEffect)",
 ] as const;
+
+export type CinematicToneMappingChoice = "agx" | "aces_filmic" | "neutral";
+export type SmaaQualityChoice = "low" | "medium" | "high" | "ultra";
+
+function resolveToneMappingMode(choice: CinematicToneMappingChoice = "agx"): ToneMappingMode {
+  switch (choice) {
+    case "aces_filmic":
+      return ToneMappingMode.ACES_FILMIC;
+    case "neutral":
+      return ToneMappingMode.NEUTRAL;
+    case "agx":
+    default:
+      return ToneMappingMode.AGX;
+  }
+}
+
+function resolveSmaaPreset(choice: SmaaQualityChoice = "high"): SMAAPreset {
+  switch (choice) {
+    case "low":
+      return SMAAPreset.LOW;
+    case "medium":
+      return SMAAPreset.MEDIUM;
+    case "ultra":
+      return SMAAPreset.ULTRA;
+    case "high":
+    default:
+      return SMAAPreset.HIGH;
+  }
+}
 
 export type SelectiveBloomOptions = {
   intensity?: number;
@@ -46,16 +83,16 @@ export type SelectiveBloomOptions = {
 };
 
 /**
- * Resolution-independent HDR-safe selective bloom (emissive sources only).
+ * Resolution-independent HDR-safe selective bloom (emissive sources, lamps, embers, & rim pops).
  * Pins its MIP pyramid base to 1920px height equivalent so glow radii match at 0.5x stills,
- * 1080x1920, and 1440x2560 renders. Uses `BlendFunction.ADD` (HDR-safe).
+ * 1080x1920, and 1440x2560 supersampled renders. Uses `BlendFunction.ADD` (HDR-safe).
  */
 export function createSelectiveBloom(opts: SelectiveBloomOptions = {}): BloomEffect {
   const bloom = new BloomEffect({
     blendFunction: BlendFunction.ADD,
     intensity: opts.intensity ?? 0.45,
-    luminanceThreshold: opts.luminanceThreshold ?? 1.0,
-    luminanceSmoothing: opts.luminanceSmoothing ?? 0.22,
+    luminanceThreshold: opts.luminanceThreshold ?? 1.15,
+    luminanceSmoothing: opts.luminanceSmoothing ?? 0.24,
     mipmapBlur: true,
     levels: opts.levels ?? 6,
     radius: opts.radius ?? 0.6,
@@ -72,7 +109,13 @@ export type LockedPostStackOptions = {
   ink?: InkOptions;
   maxCoC?: number;
   nearScale?: number;
-  /** Subtle anti-banding grain amount (defaults to active mood's `antiBandingGrain`, ~0.0075). */
+  /** Cinematic tone mapping curve (default `"agx"`, also supports `"aces_filmic"` and `"neutral"`). */
+  toneMappingMode?: CinematicToneMappingChoice;
+  /** Enable post-grade SMAA anti-aliasing (recommended for scenes with fine architectural grids/rails). */
+  enableSMAA?: boolean;
+  /** SMAA preset quality when `enableSMAA` is true (default `"high"`). */
+  smaaPreset?: SmaaQualityChoice;
+  /** Subtle anti-banding grain amount (defaults to active mood's `antiBandingGrain`, ~0.007). */
   grainAmount?: number;
   grainCellPx?: number;
 };
@@ -83,8 +126,9 @@ export type LockedPostStack = {
   readonly bloom: BloomEffect;
   readonly tone: ToneMappingEffect;
   readonly grade: GradeEffect;
+  readonly smaa: SMAAEffect | null;
   readonly grain: GrainEffect;
-  /** Synchronizes ink fog suppression, bloom, grade, and anti-banding grain to a lighting mood. */
+  /** Synchronizes ink distance/crease attenuation, bloom, grade, and anti-banding grain to a mood. */
   applyMood: (mood: MoodLike) => MoodPreset;
   /** Pins thin-lens DOF focus directly onto `subjectWorldPos` along the camera's forward axis. */
   pinFocusToSubject: (camera: THREE.Camera, subjectWorldPos: THREE.Vector3, cInfPx: number) => number;
@@ -96,7 +140,7 @@ export type LockedPostStack = {
 /**
  * Builds the locked universal post-processing stack in one call. Mount the returned
  * objects inside `<EffectComposer multisampling={4}>` in exact order:
- * `ink -> lens.pre -> lens.main -> bloom -> tone -> grade -> grain`.
+ * `ink -> lens.pre -> lens.main -> bloom -> tone -> grade -> [smaa] -> grain`.
  */
 export function createLockedPostStack(
   scene: THREE.Scene,
@@ -109,6 +153,8 @@ export function createLockedPostStack(
     fadeNear: initialMood.fog.inkFadeStart,
     fadeFar: initialMood.fog.inkFadeEnd,
     fogSuppress: initialMood.fog.inkFogSuppress,
+    creaseFadeNear: initialMood.fog.creaseFadeStart,
+    creaseFadeFar: initialMood.fog.creaseFadeEnd,
     ...(opts.ink ?? {}),
   });
   const lens = new LensBlur({
@@ -121,8 +167,9 @@ export function createLockedPostStack(
     luminanceSmoothing: initialMood.bloom.luminanceSmoothing,
     radius: initialMood.bloom.radius,
   });
-  const tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
+  const tone = new ToneMappingEffect({ mode: resolveToneMappingMode(opts.toneMappingMode ?? "agx") });
   const grade = new GradeEffect(initialMood.grade, initialMood.gradeAmount);
+  const smaa = opts.enableSMAA ? new SMAAEffect({ preset: resolveSmaaPreset(opts.smaaPreset ?? "high") }) : null;
   const grain = new GrainEffect({
     amount: opts.grainAmount ?? initialMood.antiBandingGrain,
     cellPx: opts.grainCellPx ?? 1.25,
@@ -138,6 +185,8 @@ export function createLockedPostStack(
         fadeNear: preset.fog.inkFadeStart,
         fadeFar: preset.fog.inkFadeEnd,
         fogSuppress: preset.fog.inkFogSuppress,
+        creaseFadeNear: preset.fog.creaseFadeStart,
+        creaseFadeFar: preset.fog.creaseFadeEnd,
       });
       bloom.intensity = preset.bloom.intensity;
       bloom.luminanceMaterial.threshold = preset.bloom.luminanceThreshold;
@@ -157,6 +206,7 @@ export function createLockedPostStack(
     bloom,
     tone,
     grade,
+    smaa,
     grain,
     applyMood,
     pinFocusToSubject(cam, subjectWorldPos, cInfPx) {
@@ -175,6 +225,7 @@ export function createLockedPostStack(
       bloom.dispose();
       tone.dispose();
       grade.dispose();
+      smaa?.dispose();
       grain.dispose();
     },
   };

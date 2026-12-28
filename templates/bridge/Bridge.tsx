@@ -19,10 +19,29 @@ import { createLockedPostStack } from "../shared/post/pipeline";
 
 export const BRIDGE_FRAMES = TOTAL;
 
-/** A/B switches for test stills only (Remotion inputProps `{ post: { ink: false, ... } }`); everything is on by default,
- *  including subtle anti-banding grain (`~0.0075` so 8-bit sky/fog gradients never band while keeping bitrate lean). */
-type PostToggles = { ink: boolean; lens: boolean; pre: boolean; bloom: boolean; grade: boolean; grain: boolean };
-const toggles = (): PostToggles => ({ ink: true, lens: true, pre: true, bloom: true, grade: true, grain: true, ...((getInputProps() as { post?: Partial<PostToggles> }).post ?? {}) });
+/** A/B switches for test stills only (Remotion inputProps `{ post: { ink: false, smaa: true, tone: "agx", ... } }`);
+ *  everything core is on by default, including subtle anti-banding grain (`~0.007` so 8-bit sky/fog gradients never band). */
+type PostToggles = {
+  ink: boolean;
+  lens: boolean;
+  pre: boolean;
+  bloom: boolean;
+  grade: boolean;
+  smaa: boolean;
+  grain: boolean;
+  tone: "agx" | "aces_filmic" | "neutral";
+};
+const toggles = (): PostToggles => ({
+  ink: true,
+  lens: true,
+  pre: true,
+  bloom: true,
+  grade: true,
+  smaa: false,
+  grain: true,
+  tone: "agx",
+  ...((getInputProps() as { post?: Partial<PostToggles> }).post ?? {}),
+});
 
 const fpt = new THREE.Vector3();
 
@@ -40,12 +59,17 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   const target = useMemo(() => new THREE.Vector3(), []);
   const on = useMemo(toggles, []);
   const fx = useMemo(
-    () => createLockedPostStack(scene, camera as THREE.PerspectiveCamera, { mood: SHOTS[id - 1].light }),
-    [camera, scene, id],
+    () =>
+      createLockedPostStack(scene, camera as THREE.PerspectiveCamera, {
+        mood: SHOTS[id - 1].light,
+        toneMappingMode: on.tone,
+        enableSMAA: on.smaa,
+      }),
+    [camera, scene, id, on.tone, on.smaa],
   );
   useEffect(() => () => fx.dispose(), [fx]);
   // Locked composer pass order:
-  //   3D Scene -> Selective Ink Outlines -> Thin-Lens DOF -> Selective Bloom -> NEUTRAL Tone Map -> Grade/Vignette -> Subtle Anti-Banding Film Grain
+  //   3D Scene -> Distance-Attenuated Selective Ink -> Thin-Lens DOF -> Selective HDR Bloom -> AgX/ACES Tone Map -> Split-Toned Grade/Vignette -> [Optional SMAA] -> Subtle Anti-Banding Film Grain
   const post = useMemo(() => {
     const passes: React.ReactElement[] = [];
     if (on.ink) passes.push(<primitive key="ink" object={fx.ink} dispose={null} />);
@@ -54,6 +78,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
     if (on.bloom) passes.push(<primitive key="bloom" object={fx.bloom} dispose={null} />);
     passes.push(<primitive key="tone" object={fx.tone} dispose={null} />);
     if (on.grade) passes.push(<primitive key="grade" object={fx.grade} dispose={null} />);
+    if (on.smaa && fx.smaa) passes.push(<primitive key="smaa" object={fx.smaa} dispose={null} />);
     if (on.grain) passes.push(<primitive key="grain" object={fx.grain} dispose={null} />);
     return <EffectComposer multisampling={4}>{passes}</EffectComposer>;
   }, [fx, on]);
