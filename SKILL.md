@@ -1,166 +1,176 @@
-﻿---
+---
 name: cartoon-3d-short
-description: Make a ~55-70 s vertical cartoon story short in the "2D characters in a colourful 3D world" style (flat bean-head cartoon cards with ink outlines, painted 3D town/world with black ink lines, saturated sky, depth-of-field backgrounds, gliding cameras, voice narration, synthesized SFX + march-style music), rendered with three.js inside Remotion. Proven on "The Bridge That Fell for a Song" (2026-10-31). Use when the user asks for another video "like the bridge video", "like the soldiers/bridge short", "in that cartoon 3D style", a history/science story short with cartoon characters in 3D, or says "use the cartoon short skill".
+description: Build a vertical 9:16 animated story short ("2D expressive characters inside a richly textured PBR 3D world" with selective ink separation, calibrated lighting moods, exponential atmospheric fog, thin-lens depth of field, non-clipart procedural FX, grounded contact shadows, continuous character acting, gliding cameras, voice narration, synthesized SFX, and original music), rendered offline with Three.js inside Remotion. Applies universally to any topic, era, setting, or time of day.
 ---
 
-# Cartoon 3D story short (three.js + Remotion)
+# Universal 2D-in-3D Animated Shorts Skill (Three.js + Remotion)
 
-Proven example: **The Bridge That Fell for a Song**. It is an original 67 s short about the 1831 Broughton bridge and 74 soldiers marching in step.
-- Code: `src/videos/bridge/` of your Remotion project (composition `BridgeShort`, 1080x1920, 30 fps).
-- Script, voice and sound: `~/bridge-short/`.
-- Style research: `references/`.
+Build broadcast-grade vertical (`9:16`) animated story shorts completely offline in Three.js + Remotion with zero AI video generators and zero external texture URLs. Every rule and shared module in this skill applies **universally to every future Short**, regardless of topic, setting, era, genre, or time of day.
 
-The style reference is a channel studied privately (`references/`: STYLE_BIBLE.md, reports/*.md, frames/).
-- Those videos are private study material. Never upload, publish or send them.
-- Never copy their scripts, characters or shots. Story, characters and voice are always OUR OWN.
-- Never say the channel's name in a voice-over or description.
+## Architecture & Mandatory Shared Imports
 
-User rules that apply:
-- No captions or labels in the video.
-- English only.
-- Voice: one steady tone.
-- Jokes are researched real facts.
-- Standard mix: music +3 dB, SFX -6 dB, voice unchanged.
-- Final export 2K vertical: 1440x2560, `--scale 1.3333`.
-- Opus max verifies every check.
-- Save after every step.
-- "Just do it" once the script is approved.
+Before writing **any** scene, world, lighting, character, or FX code for a new Short, copy the base composer/template wiring from `templates/bridge/` (`Bridge.tsx`, `ink.ts`, `lensblur.ts`, `grade.ts`) and import the universal shared modules from `templates/shared/` (or directly via `templates/shared/index.ts`):
 
-## Pipeline
-1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
-   - Write the facts with their source at the top of `SCRIPT.md`.
-2. **Script** (~3.7 words/s, 55-70 s). Beat formula from the bridge short:
-   - **Hook:** the absurd fact in one line ("Seventy-four soldiers knocked down an iron bridge just by walking across it.").
-   - **Setting:** year, place, pride.
-   - **Action:** escalation over three or four beats, each a little bigger.
-   - **Snap:** the moment it breaks.
-   - **Deadpan double line:** "Luckily ... / Unluckily ...".
-   - **Explanation:** one physics idea through an everyday analogy (the kid on a swing).
-   - **Consequence:** the rule it created.
-   - **Callback twist:** the ending.
-   - Never describe on screen what the viewer already sees.
-3. **Voice.** Record or generate `voice.wav`, then make its word timings `words.json` (any speech-to-text with word times).
-   - Put them in the project folder, e.g. `~/bridge-short/voice/`.
-   - Hand-fix the word timings. Everything is timed to words.json.
-4. **Shot plan** in `story.ts`: copy `templates/bridge/` (the final bridge source, same as `src/videos/bridge/` of your Remotion project) to `src/videos/<name>/`, register a new composition next to `BridgeShort` in `src/Root.tsx`, and rename it.
-   - `SHOTS`: id, a/b frames, light day/golden, crowd mode, `tau` story time.
-   - `XFADE`: crossfades at place/time changes.
-   - `FLASH_AT`: a white flash after the hook.
-   - `CAMS`: per-shot keys `{f, dur?, cut?, s: f => {pos, look, fov, roll}}`.
-   - `KICKS`: impact flip-shakes.
-   - `DOF`/`dofAt`: lens blur per beat.
-   - `FOREGROUND`: near framing props.
-   - Every visual reaction lands 0-3 frames before its word.
-5. **World.**
-   - `lights.ts`: LIGHTS plus the LOOK sky/river/cloud palette per light.
-   - `shade.ts`: two-tone shading and `untone()`.
-   - `build.ts`: town, houses and Kenney CC0 kit props, recoloured, with sight-line culling of anything blocking a camera.
-   - `paint.ts`: HD Canvas2D painted textures with seams painted in as dark tints.
-   - `world.ts`: sky shader, fog = horizon colour, river, per-frame posing, sun frozen per shot and camera-relative.
-6. **Characters.**
-   - `toon.ts`: the Canvas2D `Pen` drawing API, 600x1000 design canvas, soles at y = 975, bean heads, stick limbs, plum variable-width outline, face library.
-   - `cast.ts`: camera-facing billboards, crowds, effect cards, blinks, walk cycles. All billboards go on the `NOINK` layer.
-   - `cardshade.ts`: cards lit by the scene light, no emissive.
-7. **Post** (`Bridge.tsx` + `ink.ts` + `lensblur.ts` + `grade.ts`).
-   - Composer order: ink → lens pre → lens main → bloom → NEUTRAL tone map → grade (MSAA 4).
-   - Every pixel parameter scales with output height / 1920.
-8. **Sound** (`~/bridge-short/audio/`: timeline.py, sfx_gen.py, sfx.py, music.py, instruments.py, dsp.py, mix.py).
-   - Event table → synthesized SFX plus an original score ducked under the voice.
-   - Output: mix.wav (48 kHz, exact length), stems and cues.md.
-   - Lock the picture's time constants before the sound is made. Any later timing change means re-running the sound.
-9. **Look checks.** Run `node scripts/bridge-stills.mjs out/<name>/x_ 100,400 0.5`.
-   - Set `BRIDGE_ENTRY=src/sandboxes/<n>/index.tsx` to render a sandbox copy.
-   - Make side-by-sides against reference frames with `python scripts/sbs_sheet.py out.jpg --ours ... --ref ...`.
-   - Send them to an Opus max verifier: 1-3 images, a ≤200-word verdict.
-10. **Final render.**
-    - `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`
-    - Mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
-    - QA: `python scripts/short_qa.py final.mp4 out/<name>/qa shots.json` checks every frame for black, white, frozen and pop frames, plus loudness and sheets.
-    - Fix anything it finds, then run a deep Opus audit.
-11. **Deliver.** SendUserFile the final mp4, update memory, write notes.
+| Module | Path | Mandatory Role |
+|---|---|---|
+| **Procedural PBR Surfaces** | `templates/shared/materials/proceduralPBR.ts` | Offline deterministic seamless `CanvasTexture` PBR sets (`map`, `normalMap`, `roughnessMap`, `metalnessMap`, `alphaMap`), world-scale UV helpers, scrolling ripple water, layered foliage, shaded celestial bodies, soft noise clouds |
+| **Lighting Moods & Fog** | `templates/shared/lighting/moods.ts` | 5 calibrated universal moods (`daylight`, `overcast_coastal`, `golden_hour`, `sunset`, `night`), directional key + soft shadows, low ambient fill, opposing rim light, `THREE.FogExp2`, sky dome, HDR-safe practical lights |
+| **Non-Clipart FX & Particles** | `templates/shared/fx/particles.ts` | Ambient-tinted asymmetric noise dust/smoke puffs, HDR-safe additive contact flashes, fine debris/spark streaks, smooth ground shockwaves, un-outlined glowing atmospheric motes |
+| **Grounding & Anti-Tangent** | `templates/shared/staging/grounding.ts` | Single shared `getSurfaceY(x, z)` height contract, slope-aligned feathered AO contact shadow decals, screen-space head silhouette anti-tangent checker |
+| **Camera Continuity & DOF** | `templates/shared/staging/camera.ts` | Hard-cut editorial continuity validator, per-frame view-axis DOF focus pinning, decaying camera recoil shake |
+| **Character Rig & Acting** | `templates/shared/rig/characterRig.ts` | Connected 2-bone limb IK, structured hand/grip drawing, rig integrity validator, continuous breathing/wind sway/blinks/head tilts, 4-phase physical impact motion |
+| **Locked Post-Processing** | `templates/shared/post/pipeline.ts` | Enforces exact composer pass order, selective ink separation with `FogExp2` attenuation, resolution-independent selective bloom, neutral tone mapping, mood grade, subtle anti-banding grain |
 
-## Final look values (bridge after 4 verifier rounds; all in `templates/bridge/`)
-Start every new short from `templates/bridge/` (copy to `src/videos/<name>/`): the look lives in these values, the
-story lives in story.ts / build.ts layout / cast.ts roles. Opus max scores at the end: colour day 7, golden 5-6,
-lighting 5-6, ink 6, textures 5-6, characters 7, depth 6-7, composition 6-7 (from 5/3/4/5/4/7/4/6 at the start).
-- **Light presets** (`lights.ts`, sun camera-relative and frozen per shot):
-  - day: az 75 / el 48, lit [1.58,1.5,1.33], shade [.30,.29,.36], lift [.05,.06,.11] (cool tint ONLY in shade), sky
-    top #3e7fd2 → horizon #b8d0ec, fog = horizon, 25→300 m, uSat 1.08, ~15 % blue haze past 60 m.
-  - golden: az 6 / el 7 (backlit low sun), key toward #FFB36B ×1.5, violet-blue shade (facade ≈ #444380), sky
-    #ffc47c → #8a6f8a, peach fog only past 50 m, sun disc #ffcf9e + bloom, contact blobs + real card shadows.
-- **Albedos** (`paint.ts`/`build.ts`): muted brick / cream / ochre / terracotta houses with plinth, cornice, sills,
-  hoods, door step, chimney + pot, heights 7 / 8.4 / 9.8 m; warm grey/beige stone (saturation −35 % from "storybook");
-  ochre wood deck C* ~51-58 with near-black seams; iron dark and desaturated. Never lemon, never lavender lit faces.
-- **Ink** (`ink.ts`): #030303, 5.1 px near (6 m) → 3.3 px far (90 m) at 1080x1920, creases ×0.8 from 35°, depth
-  jumps from 1 %, fog tint 0.3 only far; character cards on layer `NOINK` (they carry their own plum ink).
-- **Lens** (`lensblur.ts` + `dofAt` in story.ts): cInf px at 1080: hook/river CU 15-16, close-ups 12-14, MS 10-12,
-  park 7, golden sway 5, wides/aerials 0. Focus on the eyes of the front row.
-- **Post** (`Bridge.tsx`): ink → lens pre → lens main → bloom (thr 1.0, int .5, 6 levels, radius .6) → NEUTRAL tone
-  map → grade; MSAA 4. Film grain exists but is OFF (reference measures no grain; it quadruples the file size).
-- **Characters** (`toon.ts`/`cast.ts`/`cardshade.ts`): bean heads h/w .94, plum ink #241726, eyes .26 W apart, no blush,
-  14 expressions; adults 3.5 head-heights; walk bob 5 %, lean 1-7°, planted 0.8 m stride; blinks 0.5-2.3 s; tight
-  contact shadow ~.5 under the feet + sun-direction tail by day; golden rim inner only (never an offset outer copy).
-- **Camera** (`story.ts`): cuts on big jumps, smootherstep glides 18-40 f, every hold creeps (no static hold ≥4 f),
-  flip kicks decaying over 7 f on impacts, 4-4.6° rolls, foreground props (`FOREGROUND`) in ~1/3 of shots.
+```ts
+// Mandatory starter import block for every new Short scene module
+import {
+  configureProceduralAnisotropy,
+  createPBRMaterial,
+  cloneForWorldSize,
+  applyWorldScaleUVs,
+  createWaterMaterial,
+  buildLayeredTree,
+  createCelestialBody,
+  createSoftCloudTexture,
+  createMoodLightRig,
+  applySafeEmissive,
+  createPracticalLight,
+  ImpactBurstFX,
+  AtmosphericMotesFX,
+  ContinuousPlumeFX,
+  createSurfaceSampler,
+  groundObject,
+  groundMultiPoint,
+  checkHeadTangents,
+  computeSubjectFocusDistance,
+  validateCutContinuity,
+  applyCameraPose,
+  solveTwoBoneIK2D,
+  drawConnectedLimb2D,
+  drawStructuredHand2D,
+  validateRigIntegrity,
+  sampleCharacterLife,
+  sampleImpactMotion,
+  createLockedPostStack,
+  markNoInk,
+} from "../shared";
+```
 
-## Look targets (measured from the reference; see references/reports/)
-- **Ink:**
-  - World lines: about 3 px at 1080 wide, near-black #0b0a0c, nearly constant with distance. Silhouettes, depth jumps and normal creases only. No line on wall/floor joins or the horizon. Character cards are never outlined by the world ink.
-  - Character ink: dark plum #201628-#2f1d28, thicker on the bottom/shadow side.
-- **Colour:**
-  - Day median luma ~.57. Non-ink p5 ~.23 (no crushed blacks). Lit chroma C* p90 ~55. Day sky top ~#5e93d9, horizon 1.28x brighter.
-  - Golden: peach horizon #ffd08a, violet-blue shadows (never brown), backlit sun.
-- **Depth:**
-  - DOF on about 1/3 of screen time (CU, MS, inserts), cInf 10-16 px at 1080, focus on the eyes. Establishing and wide shots stay sharp.
-  - Fog = horizon colour, 25→420 m day, 20→360 m golden.
-  - Bloom only on HDR emissives: threshold 1.0.
-- **Camera:**
-  - Hard cuts on big jumps. Everything else is a smootherstep glide of 18-40 f, peak ≤ 25 px/f at 720p.
-  - Every hold pushes in 0.15-0.35 %/f, with 0.6 %/f on punch words.
-  - Rolls of 4-5°.
-  - No hand-held float. Impact shakes flip sign every frame and decay over 7 f.
-- **Characters:**
-  - About 3.5 head-heights tall, legs 1.4 HH.
-  - Stick limbs about 0.055 of head width, ink-dot hands.
-  - Bean head (h/w ~0.93, narrower chin, pointier crown).
-  - No blush or eye highlights. Faces at brightness ~.93.
-  - Walk bob 3-7 %, lean 1-7°, planted feet.
-  - Blinks every 0.5-2.3 s, lasting 4 f.
+---
 
-## Look-match loop (how the bridge look was reached; reuse for any "make it look like X" pass)
-1. **Measure the reference first.** One analysis agent per topic (motion, depth, textures, characters, lighting, outlines, grade), each writing numbers, not adjectives, to `references/reports/<topic>.md`. Shared brief: `compare/CONTEXT.md`. Reports are the source of truth for every agent after.
-2. **Sandboxes, one owner per file.** Copy the project folder to `src/videos/<name>_{cam,world,mat,char,post}` with entries `src/sandboxes/<n>/index.tsx` (same `index.tsx` as main, only the import path changed). Ownership used for the bridge:
-   - cam: story.ts (camera keys, cuts, kicks, DOF table, foreground props)
-   - world: world.ts, lights.ts, shade.ts, grade.ts (sun, sky, fog, river, colour, grade)
-   - mat: paint.ts, build.ts (painted textures, buildings, props)
-   - char: toon.ts, cast.ts, cardshade.ts (character drawing, posing, card lighting, fx cards)
-   - post: ink.ts, Bridge.tsx, lensblur.ts (outline pass, composer, lens blur, bloom)
-   Agents only edit their own files in their own sandbox and render stills with `BRIDGE_ENTRY=src/sandboxes/<n>/index.tsx node scripts/bridge-stills.mjs out/<name>/<n>/x_ <frames> 0.5`.
-3. **Merge** with `python scripts/bridge_merge.py [cam,world,mat,char,post]` (backs main up to `backup/bridge_<time>/`, copies owned files only). Then `npx tsc --noEmit` (filter to the project folder), then **re-sync every sandbox from main** (`cp -f src/videos/<name>/* src/videos/<name>_<n>/`) before the next round.
-4. **Verify** with a fresh Opus max agent: side-by-side sheets (`python scripts/sbs_sheet.py out.jpg --ours a b --ref r1 r2`), score each area out of 10 (colour day / golden, lighting, ink, textures, characters, depth, composition) plus a numbered fix list with frame numbers. Map each fix to the file owner and resume that owner's agent with SendMessage (keeps its context). Bridge scores: round 1 5/3/4/5/4/7/4/6 → round 2 5/4/5/6/4/7/6/6 → round 3 see notes.
-5. Contracts between owners live in exported constants (e.g. `NOINK` layer from ink.ts, `dofAt`/`FOREGROUND` from story.ts, `LIGHTS`/`LOOK` from lights.ts). Changing a contract means telling every owner that reads it.
+## Core Production Standards (Universal Across All Shorts)
 
-## Gotchas
-- Kenney nature-kit materials are teal: recolour them by material name in build.ts.
-- Cameras end up inside houses: the sight-line culler in build.ts/world.ts removes anything blocking any camera ray.
-- Ink in the same merged effect pass as DOF gets overwritten. Ink must be its own pass before the blur.
-- Pixel-sized post parameters must scale with resolution: stills are at 0.5, the final at 1.333. R3F clamps dpr to ≥ 1, so `--scale 0.5` stills still render a 1080x1920 buffer.
-- **Disk:** every Remotion bundle copies `public/` (~1.3 GB) into `the temp folder\remotion-webpack-bundle-*` and never deletes it. 60+ GB filled the system drive during the bridge passes and a render died with ENOSPC. Always render with `export TEMP='<big drive>/remotion-tmp' TMP='<big drive>/remotion-tmp'` (bridge-stills.mjs sets it itself) and ask the user before deleting old bundle folders in the shared the temp folder (auto mode blocks the sweep). <big drive>/remotion-tmp fills too (~500 folders / 110 GB after the 4 bridge rounds): when a project is finished and nothing is rendering, delete its `remotion-webpack-bundle-*` and `puppeteer_dev_chrome_profile-*` folders there.
-- In JS strings write `"<big drive>/remotion-tmp"`, never `"<big drive>\remotion-tmp"` (`\r` becomes a carriage return).
-- Remotion writes a silent audio track: mux with `-map 0:v:0 -map 1:a:0`.
-- Sub-agents can't write report files in this harness: ask them for a ≤150-word final message and save it yourself to `out/<name>/<n>/REPORT.md`.
-- Scratch `.ts` files inside `out/` break `tsc`: name them `.txt`.
-- 2K renders run ~4 fps (≈10 min for 67 s). Stills at 0.5 take 3-8 s each after a ~40 s bundle.
-- Film grain at 2.5 % made the 2K file 910 MB instead of ~250 MB and will turn to mush on YouTube; the reference has none. Keep it off.
+### 1. Offline Procedural PBR Surfaces (`proceduralPBR.ts`)
+- **Zero external URLs or downloaded image packs:** every surface texture must generate deterministically offline via seeded fBM/value/Worley noise on HTML Canvas (`CanvasTexture`).
+- **Strictly ban flat untextured fills:** NEVER use unlit `MeshBasicMaterial` or flat untextured `color: 0x...` fills on any visible foreground, midground, or background architectural, prop, or terrain mesh. Every surface must use a lit `MeshStandardMaterial` (or custom lit shader preserving normal + roughness response).
+- **Mandatory Three.js PBR invariants** (enforced automatically by `createPBRMaterial` / `createPBRTextureSet`):
+  - Call `configureProceduralAnisotropy(gl)` on renderer initialization so grazing floors, paths, and walls stay crisp at oblique angles.
+  - Set `wrapS = wrapT = THREE.RepeatWrapping` and calibrate UV repeats to real-world dimensions using `worldSize` / `cloneForWorldSize` / `applyWorldScaleUVs` (zero giant stretched or blurry texture smears).
+  - Set `THREE.SRGBColorSpace` **ONLY** on albedo `map`; keep `normalMap`, `roughnessMap`, `metalnessMap`, and `alphaMap` strictly in linear `THREE.NoColorSpace`.
+  - Default resolution `512x512` seamless tiles; use `1024x1024` (`size: 1024`) for hero foreground flooring, paths, walls, and close-up props.
+- **Universal surface preset coverage:**
+  - `timberDeck` — raw/weathered plank decking with wood fibers, knots, joints, and damp roughness sheen variation
+  - `paintedWood` — worn painted or lacquered timber with edge wear, grain relief, and under-joint grime
+  - `masonryStone` — speckled stone blocks, brickwork, or cobblestones with recessed mortar normal depth and weathering
+  - `agedPlaster` — stucco/plaster walls with subtle trowel relief, vertical rain streaking, and base/eave grime gradients
+  - `roofTiles` — overlapping roof tile/shingle courses with ridge/groove normal depth and moss/weathering variation
+  - `rockStrata` — layered cliff/terrain strata and natural ridge shading (never flat solid-color triangles)
+  - `treeBark` + `dappledFoliage` (via `buildLayeredTree`) — fissured bark and layered alpha-tested foliage clusters (strictly ban bare smooth cones or spheres for trees/bushes)
+  - `tarnishedMetal` — brushed weathered metal with patina and linear `metalnessMap`
+  - `translucentPaper` — textured translucent screen/cloth/window glazing with optional structural lattice bars (never blank flat yellow squares)
+  - `createWaterMaterial` — dual-frequency scrolling ripple-normal lit water with absorption tint, roughness variation, and real specular reflections (ban drawn flat squiggle lines)
+  - `createCelestialBody` & `createSoftCloudTexture` — subtly shaded/cratered celestial discs with soft halos and wispy multi-octave noise clouds with **zero** black outlines (always mounted on `NOINK_LAYER`).
 
-## Readability traps the verifier caught (check every new prop/shot for these)
-- **A swing drawn as one rope that disappears behind the kid reads as a HANGING.** Always two ropes to a wide plank
-  with the kid between them (`swingKid` in toon.ts), and a frame whose legs clear the arc (A-frame at each end).
-- Props or flotsam closer than ~2 m to a lens become huge cut-off blobs at the frame edge. When a camera moves, re-check
-  every prop near its new position (the river cameras moved into the floating hats).
-- A foreground bush cut by the frame edge reads as a "green ball"; a foreground prop must be recognisable or gone.
-- Flags: red + yellow star/diamond reads as Vietnam's. Use a period-correct flag (St George's cross for England 1831).
-- Painted signs lit by a side sun go grey-blue and unreadable: give the sign face an unlit material.
-- Golden rim light done as an offset outer copy turns every hat into a picture frame: inner rim only, head/torso only.
-- Balcony/railing rails at chest height through characters: put the lens ~2.5 m up so rails cross legs, not torsos.
-- Flat holds read as freezes in QA (frozen span ≥12 f): every hold needs a creeping push-in.
+### 2. Lighting Moods, Contrast & Exponential Atmosphere (`moods.ts`)
+- Always initialize scene lighting through `createMoodLightRig(scene, mood)` using one of the five universal presets:
+  - `daylight` — crisp directional sun with grounded shadows and restrained sky fill
+  - `overcast_coastal` — diffused cool key, denser atmospheric coastal mist, muted palette
+  - `golden_hour` — warm low-angle key, cool violet-tinted shadows, glowing horizon haze
+  - `sunset` — dramatic low amber-rose key, deep twilight shadows, strong rim separation
+  - `night` — deep moody indigo/navy palette, sharply lowered ambient fill (`intensity ~0.28`), crisp cool moonlight key + opposing rim light, and warm localized practical point light pools
+- **Key-to-fill contrast:** keep hemisphere/ambient fill intentionally restrained so raking directional light and PBR `normalMap`/`roughnessMap` carve visible 3D relief and crisp cast shadows.
+- **Exponential distance fog:** use `THREE.FogExp2` matched to the lower sky horizon stop so distant terrain, structures, and foliage fade organically into atmospheric depth.
+- **HDR-safe emissive ceilings:** clamp all emissive surfaces via `applySafeEmissive` (`<= MAX_EMISSIVE_INTENSITY = 1.65`) and use `createPracticalLight` for local light pools so glowing windows, lamps, and fixtures stay rich and colored instead of clipping to flat pure white.
+
+### 3. Locked Ink Separation & Post-Processing Order (`pipeline.ts`, `ink.ts`, `Bridge.tsx`)
+- **Locked composer pass order** (enforced by `createLockedPostStack` inside `<EffectComposer multisampling={4}>`):
+  1. `3D Scene`
+  2. `Selective Ink Outlines` (`InkPass` — MUST be its own pass before DOF so lines blur naturally with their surfaces)
+  3. `Thin-Lens Depth of Field` (`LensBlur.pre` -> `LensBlur.main`)
+  4. `Selective HDR Bloom` (`BloomEffect`, emissive threshold `~1.0`, `BlendFunction.ADD`, resolution-independent MIP chain)
+  5. `Neutral Tone Mapping` (`ToneMappingEffect`, `ToneMappingMode.NEUTRAL`)
+  6. `Color Grade / Contrast / Vignette` (`GradeEffect` synced to active mood)
+  7. `Subtle Anti-Banding Film Grain` (`GrainEffect`, low ~`0.006–0.0085` amplitude to prevent 8-bit sky/fog gradient banding without bloating file size)
+- **Ink separation rule:**
+  - Keep crisp, expressive black/near-black outlines strictly on 2D hero characters (drawn in their own character canvas pass on `NOINK_LAYER`) and interactive/hero foreground 3D props.
+  - Suppress or heavily attenuate outlines on distant terrain, mountains, distant architecture, foliage canopies, water surfaces, sky domes, celestial bodies, clouds, contact shadows, and particle FX by combining `markNoInk(obj)` (sets `NOINK_LAYER` + `userData.noInk = true`) with `InkPass`'s `FogExp2` distance-fog opacity suppression (`fogSuppress` + `fadeNear`/`fadeFar`).
+  - Call `fx.prepareFrame(frame, root)` every frame so `noInkFallback` guarantees no sprite, sky dome, cloud, contact shadow, or `userData.noInk` mesh ever receives rectangular border outlines.
+- **Resolution invariance:** every pixel-sized post parameter scales by `outputHeight / 1920`, ensuring `0.5x` QA stills, `1080x1920` previews, and `1440x2560` (`--scale 1.3333`) 2K exports match identically.
+
+### 4. Grounding Contract & Anti-Tangent Staging (`grounding.ts`)
+- **Single shared `getSurfaceY(x, z)` contract:** every scene MUST define exactly one authoritative surface-height function and wrap it with `createSurfaceSampler(getSurfaceY)`. Every character foot pivot, grounded prop base, impact FX origin, and ground decal MUST derive its Y coordinate from `surface.getY(x, z)` — NEVER hardcode independent magic Y constants across characters, props, and floor geometry.
+- **Automatic feathered AO contact shadows:** ground every character and heavy prop via `groundObject(...)` or `groundMultiPoint(...)` (e.g., separate decals beneath left foot, right foot, and any planted prop/tool base). Contact shadows automatically align to the local surface slope normal (`surface.getNormal(x, z)`) with a soft feathered radial penumbra (never missing, never hard black stickers, never z-fighting).
+- **Anti-tangent framing rule:** run `checkHeadTangents(camera, subjects, backgroundFixtures)` on every hero shot keyframe. Bright lights, illuminated fixtures, or vertical background poles/columns/masts MUST NEVER intersect directly behind a character's head silhouette. If a violation is reported, shift the fixture or nudge the camera laterally until `checkHeadTangents` returns an empty list.
+
+### 5. Character Rig Integrity & Continuous Acting (`characterRig.ts`)
+- **Cohesive stylized rigs — ban primitive placeholders:** design modular, reusable character rigs whose visual craft matches the narration's tone. Strictly ban crude placeholder geometry — bare ovals, floating circles, or unstyled primitives substituting for anatomy, facial features, facial hair, hands, or held props.
+- **Unbroken limb connectivity:** drive every arm and leg through `solveTwoBoneIK2D` and `drawConnectedLimb2D` (or equivalent continuous 3D/2.5D joint hierarchy) so every limb connects cleanly from its shoulder/hip socket through elbow/knee to wrist/ankle, ending in a structured hand/grip (`drawStructuredHand2D`) or grounded footwear sole. Verify rigs with `validateRigIntegrity` — zero detached stubs, noodle gaps, or floating hand/foot dots.
+- **Reusable continuous life layers:** feed `sampleCharacterLife(frame, fps, opts)` into every visible character so holds and close-ups stay alive:
+  - Continuous subtle chest breathing & micro shoulder rise
+  - Wind-driven cloth, garment, ribbon, or hair sway with root-to-tip phase lag
+  - Natural non-robotic periodic eye blinks
+  - Subtle attentive head tilts / micro-nods during close-ups and dramatic holds
+- **Weightful physical impacts:** drive every strike, foot stomp, landing, or heavy prop contact through `sampleImpactMotion(frame, impactFrame, fps, opts)` so physical beats carry real mass:
+  - Anticipation knee crouch & shoulder wind-up before contact
+  - Sharp contact compression & strike impulse
+  - Damped torso bounce & recoil settle
+  - Subtle decaying camera shake (`~0.35s`) passed cleanly to `applyCameraPose`
+
+### 6. Non-Clipart FX & Procedural Particles (`particles.ts`)
+- **Strict ban on clipart FX:** NEVER use emoji-like sprites, thick black-outlined cartoon stickers, symmetrical gray bean-clouds, or flat geometric diamond/polygon shards for fire, smoke, dust, explosions, water splashes, or sparks.
+- **Use soft, ambient-integrated procedural FX:**
+  - `ImpactBurstFX`: asymmetric fBM noise-driven translucent dust puffs tinted by `mood.fxAmbientTint`, brief HDR-safe additive contact glow flash, fine ballistic debris/spark streaks, and a single smooth fading surface-aligned shockwave ring grounded on `getSurfaceY`.
+  - `AtmosphericMotesFX`: un-outlined softly glowing drifting motes (`motes`, `embers`, `pollen`, `petals`, `mist_flecks`) with smooth volume boundary fades.
+  - `ContinuousPlumeFX`: rising asymmetric ambient-tinted soft smoke, steam, or mist plumes driven deterministically by `(frame, fps)`.
+
+### 7. Camera Continuity & Dynamic Per-Frame DOF (`camera.ts`)
+- **Editorial cut continuity:** every hard cut must introduce a deliberate angular change (`>= 22°` sight-line delta) and/or distinct focal shift (e.g., wide establishing -> tight close-up -> lower 3/4 heroic angle). Validate every cut with `validateCutContinuity(prevPose, nextPose, { anchorLandmark })` to prevent abrupt same-axis teleport jumps where anchor structures suddenly vanish.
+- **Dynamic per-frame DOF focus pinning:** never freeze a stale guess for `lens.focus`. Every frame, call `fx.pinFocusToSubject(camera, activeSubjectPos, cInf)` (backed by `computeSubjectFocusDistance`) so the active character stays razor-sharp while foreground/background planes fall off organically.
+- **Living holds:** never leave a completely static camera hold (`>= 12` frozen frames triggers QA freeze warnings); apply a gentle creeping push-in or subtle parallax drift on every hold.
+
+---
+
+## Standard Production Pipeline
+
+1. **Topic, Verified Facts & Script:** research verifiable facts, write a tight visual script (~3.5–3.8 words/s) where visuals show action instead of redundantly narrating what is already visible. No on-screen captions/labels unless explicitly requested.
+2. **Voice & Word Timings:** generate narration (`voice.wav`) and extract exact word timestamps (`words.json`). Time every visual beat, cut, and reaction `0–3` frames ahead of its spoken anchor word.
+3. **Scene & Module Setup:** initialize `proceduralPBR`, `moods`, `particles`, `grounding` (`getSurfaceY`), `camera`, `characterRig`, and `createLockedPostStack`.
+4. **Shot Plan & Continuity Check:** lay out shots with deliberate angular/focal progression, validate every cut with `validateCutContinuity`, and verify framing with `checkHeadTangents`.
+5. **Audio & Mix:** lock picture timing constants before synthesizing SFX and original score. Standard broadcast balance: clear voice lead, ducked score, punchy SFX. Mux final audio explicitly with `-map 0:v:0 -map 1:a:0` (Remotion outputs a silent video track).
+6. **Mandatory Pre-Render Key-Beat Visual QA (DO NOT SKIP):** render key-beat stills (establishing shot, close-up DOF beat, peak action/impact frame, and final hold/reveal) BEFORE exporting the full video. Inspect every still at full resolution against the mandatory gate below.
+7. **Final Render & Frame Audit:** export at target resolution (e.g., `1080x1920` or 2K `1440x2560` via `--scale 1.3333`, `--codec h264 --crf 16`), run automated frame/loudness QA (`templates/scripts/short_qa.py`) to confirm zero black/white/frozen/pop frames, and deliver.
+
+---
+
+## Mandatory Pre-Render Visual QA Checklist (Hard Reject Gate)
+
+Before exporting any full video MP4, render key-beat stills and visually inspect every frame at full size. **Reject, fix, and re-verify the stills** if ANY item below is present:
+
+- [ ] **Flat untextured solid-color background, architecture, or terrain surfaces** — every visible surface must show layered procedural PBR albedo, normal, and roughness texture detail (`proceduralPBR.ts`)
+- [ ] **UV stretching, low-res smears, or missing normal/roughness relief** — check ground planes, paths, walls, and roofs for crisp world-scaled repeats (`applyWorldScaleUVs` / `cloneForWorldSize`), max `anisotropy`, linear `NoColorSpace` data maps, and raking directional light highlights
+- [ ] **Clipped pure-white lights or washed-out flat ambient lighting** — verify distinct key-to-fill contrast, mood-accurate sky/fog/shadows (`moods.ts`), and HDR-safe colored emissives (`<= 1.65`)
+- [ ] **Heavy black ink cluttering distant scenery, water, clouds, or sky** — verify crisp outlines sit strictly on hero characters and interactive foreground props while distant terrain, architecture, foliage, water, clouds, and sky stay clean via `markNoInk` + `FogExp2` ink suppression
+- [ ] **Floating or sinking feet/props, or missing/hard-edged contact shadows** — verify every foot and prop base lands cleanly on shared `getSurfaceY(x, z)` with clearly visible, soft feathered slope-aligned AO contact shadows
+- [ ] **Background fixtures creating tangents behind a character's head** — verify zero bright lamps, light orbs, or vertical poles intersect directly behind any character's head silhouette (`checkHeadTangents`)
+- [ ] **Detached limbs, floating dots, or primitive/oval placeholder anatomy** — verify unbroken socket-to-anchor limb joints (`solveTwoBoneIK2D` / `drawConnectedLimb2D`), structured hands/grips, and cohesive character craftsmanship
+- [ ] **Symmetrical, emoji-like, or thick-outlined clipart FX for fire, smoke, dust, or impacts** — verify all bursts, smoke, shockwaves, sparks, and motes use soft ambient-tinted procedural FX (`particles.ts`) on `NOINK_LAYER`
+- [ ] **Abrupt same-axis camera cuts dropping anchor landmarks** — verify deliberate angular/focal shifts across every cut (`validateCutContinuity`), stable spatial anchor landmarks, and accurate per-frame DOF focus pinning on the active subject
+
+---
+
+## Operational Gotchas
+- **Ink pass order:** NEVER merge `InkPass` into the same `EffectPass` as DOF — it must run as its own pass before `LensBlur` so outlines blur naturally with their objects.
+- **Resolution scaling:** R3F clamps `dpr >= 1`; keep pixel-sized parameters scaled by `outputHeight / 1920` so `0.5x` stills and `1440x2560` finals match.
+- **Temp disk management:** Remotion bundles `public/` into temp directories (`remotion-webpack-bundle-*`). Set `TEMP` / `TMP` / `REMOTION_TMP` to a high-capacity volume and clean stale bundle folders after finishing renders.
+- **No scratch `.ts` files in `out/`:** keep scratch notes as `.txt` or `.md` so `tsc --noEmit` stays green.
+- **Audio muxing:** Remotion writes a silent audio track — always mux with `-map 0:v:0 -map 1:a:0`.

@@ -1,4 +1,4 @@
-﻿# 2D-in-3D Animated Shorts — Antigravity Free Skill
+# 2D-in-3D Animated Shorts — Antigravity Free Skill
 
 The free Antigravity skill from the video **"How to Make Viral Animated Shorts Using Antigravity (Full Workflow)"**.
 
@@ -19,9 +19,10 @@ Watch the full **60-second vertical 2D-in-3D animated short**, rendered in Three
 ## What's inside
 | Path | What it is |
 |---|---|
-| `SKILL.md` | The skill: the full pipeline, every rule, every fix, and the final look values |
-| `templates/bridge/` | The full source of the bridge short: world, characters, ink, lens blur, grade, story/camera |
-| `templates/audio/` | The synthesized sound: SFX, march music, the mix with ducking and loudness |
+| `SKILL.md` | The universal v2 skill: mandatory shared module imports, procedural PBR, lighting moods, ink separation, grounding, rig integrity, non-clipart FX, camera continuity, and the 9-item Visual QA gate |
+| `templates/shared/` | Reusable universal modules for all future Shorts: offline procedural PBR textures (`materials/proceduralPBR.ts`), 5 lighting moods & `FogExp2` (`lighting/moods.ts`), non-clipart procedural FX (`fx/particles.ts`), `getSurfaceY` grounding & anti-tangent checks (`staging/grounding.ts`), camera continuity & DOF pinning (`staging/camera.ts`), connected character rig & acting layers (`rig/characterRig.ts`), and locked post-processing stack (`post/pipeline.ts`) |
+| `templates/bridge/` | Base Remotion + Three.js template wired to the locked post-processing pipeline (`Bridge.tsx`, `ink.ts`, `lensblur.ts`, `grade.ts`) plus full reference composition |
+| `templates/audio/` | Synthesized sound pipeline: SFX, procedural music, broadcast mix with ducking and loudness |
 | `templates/scripts/` | Stills, side-by-side sheets, shot merge and frame-by-frame QA helpers |
 | `references/STYLE_BIBLE.md` | The script and visual formula measured from 20 reference shorts |
 | `references/reports/` | Seven measured reports: motion, depth, textures, characters, lighting, outlines, grade |
