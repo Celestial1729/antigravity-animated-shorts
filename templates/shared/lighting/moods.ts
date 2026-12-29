@@ -50,24 +50,32 @@ export function normalizeMoodId(mood: MoodLike): MoodId {
 }
 
 /**
- * Maximum safe linear emissive intensity before AgX / ACES Filmic tone-mapping + bloom clips
- * colored fixtures to flat pure white. Keep practical lights within [0.85, MAX_EMISSIVE_INTENSITY].
+ * Maximum safe linear emissive intensity for standard lit fixtures (`toneMapped: true`).
+ * For true HDR emitters that need to push past the bloom threshold, use `applyHotEmitter` /
+ * `createHotEmitterMaterial` (the ONLY helpers permitted to set `toneMapped: false`).
  */
 export const MAX_EMISSIVE_INTENSITY = 1.85;
-/** Minimum luminance threshold for selective bloom (restricts bloom strictly to true hot cores). */
-export const BLOOM_MIN_LUMINANCE_THRESHOLD = 1.28;
-/** Hard intensity ceiling for selective bloom (prevents frame-wide yellow/orange/white wash). */
-export const BLOOM_MAX_INTENSITY = 0.55;
-/** Hard MIP radius ceiling for selective bloom (keeps glows tight around their source cores). */
-export const BLOOM_MAX_RADIUS = 0.52;
+/** Hard ceiling on hemisphere / ambient fill intensity (keeps key-to-fill contrast crisp). */
+export const MAX_AMBIENT_INTENSITY = 0.18;
+/** Calibrated directional key light intensity band `[2.0 .. 3.1]`. */
+export const KEY_INTENSITY_MIN = 2.0;
+export const KEY_INTENSITY_MAX = 3.1;
+/** HDR-separated selective bloom bounds (`@react-three/postprocessing` / `postprocessing` mipmapBlur). */
+export const BLOOM_MIN_LUMINANCE_THRESHOLD = 1.08;
+export const BLOOM_MAX_LUMINANCE_THRESHOLD = 1.20;
+export const BLOOM_LUMINANCE_SMOOTHING = 0.08;
+export const BLOOM_MIN_INTENSITY = 0.24;
+export const BLOOM_MAX_INTENSITY = 0.48;
+export const BLOOM_MIN_RADIUS = 0.45;
+export const BLOOM_MAX_RADIUS = 0.60;
 /** Hard ceiling on transient fire/explosion/flash point lights so bright events preserve sky & figure separation. */
 export const MAX_ADDITIVE_EVENT_LIGHT_INTENSITY = 6.5;
 /** Hard ceiling on additive glow/flash sprite opacity so flashes never flood the viewport. */
 export const MAX_ADDITIVE_GLOW_OPACITY = 0.58;
 /** Maximum allowed fraction of frame pixels blown into mono-hue bloom/fog wash (20%). */
 export const MAX_BLOWN_FRAME_FRACTION = 0.20;
-/** Minimum cool complementary hemisphere fill retained even inside smoky/glowing action beats. */
-export const MIN_COMPLEMENTARY_SHADOW_FILL = 0.30;
+/** Minimum cool complementary hemisphere fill retained inside smoky/glowing beats (strictly <= MAX_AMBIENT_INTENSITY). */
+export const MIN_COMPLEMENTARY_SHADOW_FILL = 0.12;
 
 export type SkyGradientSpec = {
   /** 5 hex stops from horizon (0 deg) toward zenith (45+ deg). */
@@ -174,7 +182,7 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     label: "Crisp Split-Toned Dawn",
     key: {
       color: "#ffb182",
-      intensity: 3.15,
+      intensity: 2.70,
       azimuthDeg: 34,
       elevationDeg: 11,
       shadowBias: -0.00035,
@@ -182,10 +190,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
       shadowMapSize: 2048,
     },
     hemi: {
-      // Cool steel-blue sky & deep slate shadow fill opposing the warm coral-gold dawn key
+      // Cool steel-blue sky & deep slate shadow fill (<= 0.18 ambient ceiling) opposing warm dawn key
       skyColor: "#6d8ec7",
       groundColor: "#28334a",
-      intensity: 0.42,
+      intensity: 0.16,
     },
     rim: {
       color: "#ffd3a6",
@@ -237,10 +245,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.dawn,
     gradeAmount: GRADE_STRENGTH.dawn,
     bloom: {
-      intensity: 0.40,
-      luminanceThreshold: 1.30,
-      luminanceSmoothing: 0.20,
-      radius: 0.46,
+      intensity: 0.36,
+      luminanceThreshold: 1.12,
+      luminanceSmoothing: 0.08,
+      radius: 0.52,
     },
     antiBandingGrain: 0.007,
   },
@@ -249,9 +257,9 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     id: "daylight",
     label: "High-Contrast Daylight",
     key: {
-      // Warm sunlit key paired with crisp cool azure hemisphere fill & cobalt shadows
+      // Warm sunlit key (2.0-3.1) paired with crisp cool azure hemisphere fill (<= 0.18)
       color: "#fff0d6",
-      intensity: 3.15,
+      intensity: 3.05,
       azimuthDeg: 62,
       elevationDeg: 44,
       shadowBias: -0.00025,
@@ -261,7 +269,7 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     hemi: {
       skyColor: "#7db6f2",
       groundColor: "#465162",
-      intensity: 0.48,
+      intensity: 0.18,
     },
     rim: {
       color: "#cfe7ff",
@@ -313,10 +321,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.daylight,
     gradeAmount: GRADE_STRENGTH.daylight,
     bloom: {
-      intensity: 0.34,
-      luminanceThreshold: 1.34,
-      luminanceSmoothing: 0.20,
-      radius: 0.42,
+      intensity: 0.26,
+      luminanceThreshold: 1.18,
+      luminanceSmoothing: 0.08,
+      radius: 0.46,
     },
     antiBandingGrain: 0.006,
   },
@@ -327,7 +335,7 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     key: {
       // Cool-bright sky break with deliberate directional modeling (never flat murky grey)
       color: "#edf4fc",
-      intensity: 2.2,
+      intensity: 2.20,
       azimuthDeg: 50,
       elevationDeg: 36,
       shadowBias: -0.0003,
@@ -335,10 +343,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
       shadowMapSize: 2048,
     },
     hemi: {
-      // Cool slate-blue sky overhead contrasted against subtle warm-earth bounce below
+      // Cool slate-blue sky overhead contrasted against subtle warm-earth bounce below (<= 0.18)
       skyColor: "#89a6c4",
       groundColor: "#4a433b",
-      intensity: 0.54,
+      intensity: 0.18,
     },
     rim: {
       color: "#dcedfa",
@@ -391,10 +399,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.overcast,
     gradeAmount: GRADE_STRENGTH.overcast,
     bloom: {
-      intensity: 0.34,
-      luminanceThreshold: 1.32,
-      luminanceSmoothing: 0.20,
-      radius: 0.44,
+      intensity: 0.28,
+      luminanceThreshold: 1.16,
+      luminanceSmoothing: 0.08,
+      radius: 0.48,
     },
     antiBandingGrain: 0.0072,
   },
@@ -403,9 +411,9 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     id: "golden_hour",
     label: "Split-Toned Golden Hour",
     key: {
-      // Rich warm golden key vs decisive cool slate-indigo hemisphere fill (NO muddy brown wash!)
+      // Rich warm golden key (<= 3.1) vs decisive cool slate-indigo hemisphere fill (<= 0.18)
       color: "#ffb459",
-      intensity: 3.7,
+      intensity: 3.10,
       azimuthDeg: 28,
       elevationDeg: 14,
       shadowBias: -0.00038,
@@ -415,7 +423,7 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     hemi: {
       skyColor: "#6d84b8",
       groundColor: "#293247",
-      intensity: 0.40,
+      intensity: 0.16,
     },
     rim: {
       color: "#ffd48e",
@@ -468,10 +476,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.golden_hour,
     gradeAmount: GRADE_STRENGTH.golden_hour,
     bloom: {
-      intensity: 0.42,
-      luminanceThreshold: 1.30,
-      luminanceSmoothing: 0.20,
-      radius: 0.46,
+      intensity: 0.40,
+      luminanceThreshold: 1.10,
+      luminanceSmoothing: 0.08,
+      radius: 0.54,
     },
     antiBandingGrain: 0.007,
   },
@@ -481,7 +489,7 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     label: "High-Contrast Sunset Dusk",
     key: {
       color: "#ff8042",
-      intensity: 3.4,
+      intensity: 2.85,
       azimuthDeg: 14,
       elevationDeg: 7,
       shadowBias: -0.00045,
@@ -489,10 +497,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
       shadowMapSize: 2048,
     },
     hemi: {
-      // Cool twilight cobalt fill keeps shadow pockets deep & complementary to fiery highlights
+      // Cool twilight cobalt fill (<= 0.18) keeps shadow pockets deep & complementary to fiery highlights
       skyColor: "#586ea6",
       groundColor: "#1f243d",
-      intensity: 0.34,
+      intensity: 0.14,
     },
     rim: {
       color: "#ffac66",
@@ -544,10 +552,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.sunset,
     gradeAmount: GRADE_STRENGTH.sunset,
     bloom: {
-      intensity: 0.46,
-      luminanceThreshold: 1.28,
-      luminanceSmoothing: 0.22,
-      radius: 0.48,
+      intensity: 0.44,
+      luminanceThreshold: 1.08,
+      luminanceSmoothing: 0.08,
+      radius: 0.56,
     },
     antiBandingGrain: 0.0078,
   },
@@ -557,7 +565,7 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     label: "Deep Moonlit Night",
     key: {
       color: "#9ec2ff",
-      intensity: 1.85,
+      intensity: 2.00,
       azimuthDeg: 22,
       elevationDeg: 34,
       shadowBias: -0.00035,
@@ -565,10 +573,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
       shadowMapSize: 2048,
     },
     hemi: {
-      // Deep midnight indigo fill so cool moonlight rim & warm amber practical pools carve dramatic relief
+      // Deep midnight indigo fill (<= 0.18) so cool moonlight rim & warm amber practical pools carve dramatic relief
       skyColor: "#1e3261",
       groundColor: "#090d1a",
-      intensity: 0.24,
+      intensity: 0.10,
     },
     rim: {
       color: "#c4dfff",
@@ -621,10 +629,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.night,
     gradeAmount: GRADE_STRENGTH.night,
     bloom: {
-      intensity: 0.48,
-      luminanceThreshold: 1.28,
-      luminanceSmoothing: 0.22,
-      radius: 0.48,
+      intensity: 0.46,
+      luminanceThreshold: 1.08,
+      luminanceSmoothing: 0.08,
+      radius: 0.58,
     },
     antiBandingGrain: 0.0082,
   },
@@ -1002,7 +1010,10 @@ export function createMoodLightRig(
   const group = new THREE.Group();
   group.name = "UniversalMoodLightRig";
 
-  const keyLight = new THREE.DirectionalLight(preset.key.color, preset.key.intensity);
+  const keyLight = new THREE.DirectionalLight(
+    preset.key.color,
+    THREE.MathUtils.clamp(preset.key.intensity, KEY_INTENSITY_MIN, KEY_INTENSITY_MAX),
+  );
   keyLight.castShadow = true;
   const mapSz = opts.shadowMapSize ?? preset.key.shadowMapSize;
   keyLight.shadow.mapSize.set(mapSz, mapSz);
@@ -1013,7 +1024,7 @@ export function createMoodLightRig(
   const hemiLight = new THREE.HemisphereLight(
     preset.hemi.skyColor,
     preset.hemi.groundColor,
-    preset.hemi.intensity,
+    Math.min(preset.hemi.intensity, MAX_AMBIENT_INTENSITY),
   );
 
   const rimLight = new THREE.DirectionalLight(preset.rim.color, preset.rim.intensity);
@@ -1043,12 +1054,12 @@ export function createMoodLightRig(
       const p = getMoodPreset(nextMood);
       rig.mood = p;
       keyLight.color.set(p.key.color);
-      keyLight.intensity = p.key.intensity;
+      keyLight.intensity = THREE.MathUtils.clamp(p.key.intensity, KEY_INTENSITY_MIN, KEY_INTENSITY_MAX);
       keyLight.shadow.bias = p.key.shadowBias;
       keyLight.shadow.normalBias = p.key.shadowNormalBias;
       hemiLight.color.set(p.hemi.skyColor);
       hemiLight.groundColor.set(p.hemi.groundColor);
-      hemiLight.intensity = p.hemi.intensity;
+      hemiLight.intensity = Math.min(p.hemi.intensity, MAX_AMBIENT_INTENSITY);
       rimLight.color.set(p.rim.color);
       rimLight.intensity = p.rim.intensity;
       skyDome.setMood(p.id);
@@ -1106,12 +1117,12 @@ export function createMoodLightRig(
 }
 
 // ============================================================================
-// HDR-SAFE EMISSIVE & PRACTICAL LIGHT HELPERS
+// HDR-SAFE EMISSIVE, HOT-EMITTER (SOLE `toneMapped: false` PATH) & PRACTICAL LIGHTS
 // ============================================================================
 
 /**
- * Clamps emissive intensity to an HDR-safe ceiling (`MAX_EMISSIVE_INTENSITY`) so glowing
- * windows, lamps, embers, or practical fixtures cast colored bloom without clipping to flat white.
+ * Clamps emissive intensity to an HDR-safe ceiling (`MAX_EMISSIVE_INTENSITY`) while keeping
+ * `toneMapped: true` for standard glowing windows, lamps, and practical fixtures.
  */
 export function applySafeEmissive(
   material: THREE.MeshStandardMaterial,
@@ -1128,6 +1139,51 @@ export function applySafeEmissive(
   material.toneMapped = true;
   material.needsUpdate = true;
   return material;
+}
+
+/**
+ * Dedicated hot-emitter helper — the ONLY sanctioned path to set `toneMapped: false` on a
+ * material so tiny genuine HDR cores (flame hearts, molten sparks, beacon filaments) push
+ * cleanly above the `1.08–1.20` HDR bloom threshold without bleeding bloom onto normal meshes.
+ */
+export function applyHotEmitter<T extends THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>(
+  material: T,
+  color: THREE.ColorRepresentation,
+  hdrBoost = 1.85,
+): T {
+  const safeBoost = THREE.MathUtils.clamp(hdrBoost, 1.15, 3.0);
+  if ((material as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+    const std = material as THREE.MeshStandardMaterial;
+    std.emissive.set(color);
+    std.emissiveIntensity = safeBoost;
+    std.toneMapped = false;
+  } else {
+    const basic = material as THREE.MeshBasicMaterial;
+    basic.color.set(color).multiplyScalar(safeBoost);
+    basic.toneMapped = false;
+  }
+  material.userData.isHotEmitter = true;
+  material.needsUpdate = true;
+  return material;
+}
+
+/**
+ * Creates a self-contained HDR hot-emitter `MeshBasicMaterial` (`toneMapped: false` exclusively
+ * via `applyHotEmitter`) for small true bloom-triggering cores (filament, ember heart, spark core).
+ */
+export function createHotEmitterMaterial(opts: {
+  color: THREE.ColorRepresentation;
+  hdrBoost?: number;
+  transparent?: boolean;
+  opacity?: number;
+}): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({
+    color: "#ffffff",
+    transparent: opts.transparent ?? false,
+    opacity: opts.opacity ?? 1.0,
+    depthWrite: !(opts.transparent ?? false),
+  });
+  return applyHotEmitter(mat, opts.color, opts.hdrBoost ?? 1.85);
 }
 
 export type PracticalLightOptions = {
@@ -1254,8 +1310,7 @@ export function createCappedEventLight(
 
 /**
  * Guarantees that cool complementary shadow fill stays alive even during intense smoky or
- * glowing action beats (e.g. cool indigo/slate shadow pockets opposing warm amber cores),
- * preventing scenes from collapsing into mono-hue orange/grey haze.
+ * glowing action beats while strictly obeying the `<= MAX_AMBIENT_INTENSITY (0.18)` ceiling.
  */
 export function ensureComplementaryShadowFill(
   hemiLight: THREE.HemisphereLight,
@@ -1271,7 +1326,7 @@ export function ensureComplementaryShadowFill(
   const blend = THREE.MathUtils.clamp(warmEventStrength01 * 0.35, 0, 0.35);
   hemiLight.color.copy(coolSky).lerp(coolAnchorSky, blend);
   hemiLight.groundColor.copy(coolGround).lerp(coolAnchorGround, blend);
-  const floorInt = preset.id === "night" ? 0.24 : MIN_COMPLEMENTARY_SHADOW_FILL;
-  hemiLight.intensity = Math.max(hemiLight.intensity, floorInt);
+  const floorInt = preset.id === "night" ? 0.10 : MIN_COMPLEMENTARY_SHADOW_FILL;
+  hemiLight.intensity = THREE.MathUtils.clamp(hemiLight.intensity, floorInt, MAX_AMBIENT_INTENSITY);
 }
 

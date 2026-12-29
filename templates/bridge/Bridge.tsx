@@ -28,19 +28,21 @@ type PostToggles = {
   lens: boolean;
   pre: boolean;
   bloom: boolean;
+  vignette: boolean;
+  grain: boolean;
   grade: boolean;
   smaa: boolean;
-  grain: boolean;
-  tone: "agx" | "aces_filmic" | "neutral";
+  tone: "agx" | "aces_filmic";
 };
 const toggles = (): PostToggles => ({
   ink: true,
   lens: true,
   pre: true,
   bloom: true,
+  vignette: true,
+  grain: true,
   grade: true,
   smaa: false,
-  grain: true,
   tone: "agx",
   ...((getInputProps() as { post?: Partial<PostToggles> }).post ?? {}),
 });
@@ -71,17 +73,18 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   );
   useEffect(() => () => fx.dispose(), [fx]);
   // Locked composer pass order:
-  //   3D Scene -> Distance-Attenuated Dark-Guarded Selective Ink -> Thin-Lens DOF -> Exposure-Capped Selective HDR Bloom -> AgX/ACES Tone Map -> Split-Toned Grade/Vignette -> [Optional SMAA] -> Subtle Anti-Banding Film Grain
+  //   Scene -> Selective Ink -> Thin-Lens DOF -> HDR Bloom -> Vignette/Grain -> ToneMapping (AgX / ACES_FILMIC) -> [Grade / SMAA]
   const post = useMemo(() => {
     const passes: React.ReactElement[] = [];
     if (on.ink) passes.push(<primitive key="ink" object={fx.ink} dispose={null} />);
     if (on.lens && on.pre) passes.push(<primitive key="lens-pre" object={fx.lens.pre} dispose={null} />);
     if (on.lens) passes.push(<primitive key="lens-main" object={fx.lens.main} dispose={null} />);
     if (on.bloom) passes.push(<primitive key="bloom" object={fx.bloom} dispose={null} />);
+    if (on.vignette) passes.push(<primitive key="vignette" object={fx.vignette} dispose={null} />);
+    if (on.grain) passes.push(<primitive key="grain" object={fx.grain} dispose={null} />);
     passes.push(<primitive key="tone" object={fx.tone} dispose={null} />);
     if (on.grade) passes.push(<primitive key="grade" object={fx.grade} dispose={null} />);
     if (on.smaa && fx.smaa) passes.push(<primitive key="smaa" object={fx.smaa} dispose={null} />);
-    if (on.grain) passes.push(<primitive key="grain" object={fx.grain} dispose={null} />);
     return <EffectComposer multisampling={4}>{passes}</EffectComposer>;
   }, [fx, on]);
   const cam = camera as THREE.PerspectiveCamera;

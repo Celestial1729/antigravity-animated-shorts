@@ -3,16 +3,20 @@
  * --------------------------------------------------------------------------------------------
  * Enforces the exact shared composer pass order for every 2D-in-3D animated short:
  *
- *   1. 3D Scene Render (lit PBR materials + split-toned mood lighting + soft FogExp2)
- *   2. Selective Ink Outlines (`InkPass` — hero foreground crisp; thresholds smoothly relaxed
- *      with depth and interior architectural creases faded rapidly to prevent pan crawl/shimmer)
- *   3. Thin-Lens Depth of Field (`LensBlur.pre` -> `LensBlur.main`, pinned dynamically every
- *      frame to active subject via `computeSubjectFocusDistance`)
- *   4. Selective HDR Bloom (`BloomEffect`, emissive threshold >= 1.12..1.20, `ADD` blend)
- *   5. Cinematic Tone Mapping (`ToneMappingEffect`, `AGX` default or `ACES_FILMIC` / `NEUTRAL`)
- *   6. Split-Toned Color Grade / Contrast / Vignette (`GradeEffect`, synchronized to active mood)
- *   7. Optional Anti-Aliasing (`SMAAEffect` when scenes contain fine architectural grids)
- *   8. Subtle Anti-Banding Film Grain (`GrainEffect`, ~0.006–0.0085 to eliminate 8-bit sky banding)
+ *   1. 3D Scene Render (lit PBR materials + split-toned mood lighting: ambient <= 0.18, key 2.0–3.1)
+ *   2. Selective Ink Outlines (`InkPass` — hero foreground crisp; depth-attenuated + dark-surface soften)
+ *   3. Thin-Lens Depth of Field (`LensBlur.pre` -> `LensBlur.main`, pinned dynamically to active subject)
+ *   4. Selective HDR Bloom (`BloomEffect`, `mipmapBlur`, threshold `1.08–1.20`, smoothing `0.08`,
+ *      intensity `0.24–0.48`, radius `0.45–0.60`, `BlendFunction.ADD`)
+ *   5. Vignette & Subtle Anti-Banding Film Grain (`VignetteEffect` -> `GrainEffect`, HDR-safe linear)
+ *   6. Cinematic Tone Mapping (`ToneMappingEffect`, `ToneMappingMode.AGX` or `ToneMappingMode.ACES_FILMIC`)
+ *   7. Optional Display-Referred Color Grade (`GradeEffect`) & Morphological AA (`SMAAEffect`)
+ *
+ * Version Pinning Note (`@react-three/postprocessing`):
+ *   - On React 19 / `@react-three/fiber@9`: pin `@react-three/postprocessing@3.0.4` to prevent
+ *     blank-frame regressions seen in unpinned `3.0.0–3.0.3` releases.
+ *   - On React 18 / `@react-three/fiber@8`: pin `@react-three/postprocessing@2.19.1` with
+ *     `postprocessing@6.37.4`.
  *
  * Every pixel-sized parameter scales by `outputHeight / 1920`, keeping preview stills,
  * supersampled captures, and 2K vertical finals visually identical.
@@ -25,42 +29,62 @@ import {
   SMAAPreset,
   ToneMappingEffect,
   ToneMappingMode,
+  VignetteEffect,
 } from "postprocessing";
 import { InkPass, InkOptions, markNoInk, noInkFallback, NOINK } from "../../bridge/ink";
 import { LensBlur, GrainEffect } from "../../bridge/lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH } from "../../bridge/grade";
 import {
+  BLOOM_LUMINANCE_SMOOTHING,
   BLOOM_MAX_INTENSITY,
+  BLOOM_MAX_LUMINANCE_THRESHOLD,
   BLOOM_MAX_RADIUS,
+  BLOOM_MIN_INTENSITY,
   BLOOM_MIN_LUMINANCE_THRESHOLD,
+  BLOOM_MIN_RADIUS,
   getMoodPreset,
   MoodLike,
   MoodPreset,
 } from "../lighting/moods";
 import { computeSubjectFocusDistance } from "../staging/camera";
 
-export { InkPass, markNoInk, noInkFallback, NOINK, LensBlur, GrainEffect, GradeEffect, SMAAEffect, SMAAPreset };
+export {
+  InkPass,
+  markNoInk,
+  noInkFallback,
+  NOINK,
+  LensBlur,
+  GrainEffect,
+  GradeEffect,
+  VignetteEffect,
+  SMAAEffect,
+  SMAAPreset,
+};
+
+/** Verified blank-frame-free `@react-three/postprocessing` version pins by R3F major line. */
+export const RECOMMENDED_R3F_POSTPROCESSING_VERSIONS = {
+  r3fV9React19: "3.0.4",
+  r3fV8React18: "2.19.1",
+  postprocessing: "6.37.4",
+} as const;
 
 export const POST_CHAIN_ORDER = [
   "3D Scene",
   "Selective Ink Outlines (InkPass — depth-attenuated + rapid crease fade + dark-surface soften)",
   "Thin-Lens Depth of Field (LensBlur pre -> main)",
-  "Selective HDR Bloom (BloomEffect ADD — clamped to true hot cores)",
-  "Cinematic Tone Mapping (AgX / ACESFilmic)",
-  "Split-Toned Color Grade / Contrast / Vignette (GradeEffect)",
-  "Optional Morphological Anti-Aliasing (SMAAEffect)",
-  "Subtle Anti-Banding Film Grain (GrainEffect)",
+  "Selective HDR Bloom (BloomEffect ADD, mipmapBlur, threshold 1.08-1.20, smoothing 0.08)",
+  "Vignette & Subtle Anti-Banding Film Grain (VignetteEffect -> GrainEffect)",
+  "Cinematic Tone Mapping (ToneMappingEffect: AgX / ACES_FILMIC)",
+  "Optional Split-Toned Display Grade & Morphological AA (GradeEffect / SMAAEffect)",
 ] as const;
 
-export type CinematicToneMappingChoice = "agx" | "aces_filmic" | "neutral";
+export type CinematicToneMappingChoice = "agx" | "aces_filmic";
 export type SmaaQualityChoice = "low" | "medium" | "high" | "ultra";
 
 function resolveToneMappingMode(choice: CinematicToneMappingChoice = "agx"): ToneMappingMode {
   switch (choice) {
     case "aces_filmic":
       return ToneMappingMode.ACES_FILMIC;
-    case "neutral":
-      return ToneMappingMode.NEUTRAL;
     case "agx":
     default:
       return ToneMappingMode.AGX;
@@ -89,21 +113,31 @@ export type SelectiveBloomOptions = {
   radius?: number;
 };
 
-/** Clamps selective bloom inputs to universal HDR exposure ceilings so bright events never flood the frame. */
+/**
+ * Clamps selective bloom inputs to exact HDR-separated bands:
+ *  - `luminanceThreshold`: `[1.08 .. 1.20]`
+ *  - `luminanceSmoothing`: `0.08` (crisp HDR separation)
+ *  - `intensity`: `[0.24 .. 0.48]`
+ *  - `radius`: `[0.45 .. 0.60]`
+ */
 export function clampSelectiveBloomOptions(opts: SelectiveBloomOptions = {}): Required<SelectiveBloomOptions> {
   return {
-    intensity: THREE.MathUtils.clamp(opts.intensity ?? 0.40, 0, BLOOM_MAX_INTENSITY),
-    luminanceThreshold: Math.max(BLOOM_MIN_LUMINANCE_THRESHOLD, opts.luminanceThreshold ?? 1.30),
-    luminanceSmoothing: THREE.MathUtils.clamp(opts.luminanceSmoothing ?? 0.22, 0.08, 0.35),
-    levels: Math.min(6, Math.max(3, Math.round(opts.levels ?? 5))),
-    radius: THREE.MathUtils.clamp(opts.radius ?? 0.46, 0.15, BLOOM_MAX_RADIUS),
+    intensity: THREE.MathUtils.clamp(opts.intensity ?? 0.36, BLOOM_MIN_INTENSITY, BLOOM_MAX_INTENSITY),
+    luminanceThreshold: THREE.MathUtils.clamp(
+      opts.luminanceThreshold ?? 1.12,
+      BLOOM_MIN_LUMINANCE_THRESHOLD,
+      BLOOM_MAX_LUMINANCE_THRESHOLD,
+    ),
+    luminanceSmoothing: BLOOM_LUMINANCE_SMOOTHING,
+    levels: Math.min(6, Math.max(4, Math.round(opts.levels ?? 5))),
+    radius: THREE.MathUtils.clamp(opts.radius ?? 0.52, BLOOM_MIN_RADIUS, BLOOM_MAX_RADIUS),
   };
 }
 
 /**
- * Resolution-independent HDR-safe selective bloom (emissive sources, lamps, embers, & rim pops).
- * Enforces high luminance threshold (>= 1.28), tight radius (<= 0.52), and modest strength (<= 0.55)
- * so bright events stay locked to hot cores instead of washing sky, walls, and faces into mono-hue soup.
+ * Resolution-independent HDR-separated selective bloom (`@react-three/postprocessing` / `postprocessing`).
+ * Uses `mipmapBlur: true`, `luminanceThreshold` in `1.08–1.20`, `luminanceSmoothing: 0.08`,
+ * `intensity` in `0.24–0.48`, and `radius` in `0.45–0.60` (`BlendFunction.ADD`).
  */
 export function createSelectiveBloom(opts: SelectiveBloomOptions = {}): BloomEffect {
   const safe = clampSelectiveBloomOptions(opts);
@@ -123,14 +157,66 @@ export function createSelectiveBloom(opts: SelectiveBloomOptions = {}): BloomEff
   return bloom;
 }
 
+// ============================================================================
+// VANILLA THREE.JS UNREALBLOOMPASS & HALFFLOAT TARGET HELPER
+// ============================================================================
+
+export type VanillaUnrealBloomConfig = {
+  threshold: number;
+  strength: number;
+  radius: number;
+  targetType: THREE.TextureDataType;
+};
+
+/**
+ * Returns calibrated, exposure-safe parameters for vanilla Three.js `UnrealBloomPass` on an
+ * HDR `THREE.HalfFloatType` render target:
+ *  - `threshold`: `1.05` (clamped `>= 1.05`)
+ *  - `strength`: `[0.25 .. 0.40]`
+ *  - `radius`: `[0.35 .. 0.48]`
+ */
+export function createVanillaUnrealBloomConfig(opts: {
+  threshold?: number;
+  strength?: number;
+  radius?: number;
+} = {}): VanillaUnrealBloomConfig {
+  return {
+    threshold: Math.max(1.05, opts.threshold ?? 1.05),
+    strength: THREE.MathUtils.clamp(opts.strength ?? 0.32, 0.25, 0.40),
+    radius: THREE.MathUtils.clamp(opts.radius ?? 0.42, 0.35, 0.48),
+    targetType: THREE.HalfFloatType,
+  };
+}
+
+/**
+ * Allocates an HDR `THREE.HalfFloatType` `WebGLRenderTarget` required for vanilla Three.js
+ * `EffectComposer` + `UnrealBloomPass` so values > 1.0 from `applyHotEmitter` survive until bloom.
+ */
+export function createHalfFloatComposerTarget(
+  width: number,
+  height: number,
+  samples = 4,
+): THREE.WebGLRenderTarget {
+  return new THREE.WebGLRenderTarget(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    samples: Math.max(0, Math.round(samples)),
+  });
+}
+
 export type LockedPostStackOptions = {
   mood?: MoodLike;
   ink?: InkOptions;
   maxCoC?: number;
   nearScale?: number;
-  /** Cinematic tone mapping curve (default `"agx"`, also supports `"aces_filmic"` and `"neutral"`). */
+  /** Cinematic tone mapping curve (`"agx"` default or `"aces_filmic"`). */
   toneMappingMode?: CinematicToneMappingChoice;
-  /** Enable post-grade SMAA anti-aliasing (recommended for scenes with fine architectural grids/rails). */
+  /** Vignette falloff offset in `[0.1..0.6]` (default `0.32`). */
+  vignetteOffset?: number;
+  /** Vignette edge darkness in `[0.0..0.75]` (default `0.42`). */
+  vignetteDarkness?: number;
+  /** Enable post-tonemap SMAA anti-aliasing (recommended for scenes with fine architectural grids/rails). */
   enableSMAA?: boolean;
   /** SMAA preset quality when `enableSMAA` is true (default `"high"`). */
   smaaPreset?: SmaaQualityChoice;
@@ -143,10 +229,11 @@ export type LockedPostStack = {
   readonly ink: InkPass;
   readonly lens: LensBlur;
   readonly bloom: BloomEffect;
+  readonly vignette: VignetteEffect;
+  readonly grain: GrainEffect;
   readonly tone: ToneMappingEffect;
   readonly grade: GradeEffect;
   readonly smaa: SMAAEffect | null;
-  readonly grain: GrainEffect;
   /** Synchronizes ink distance/crease attenuation, clamped bloom, grade, and anti-banding grain to a mood. */
   applyMood: (mood: MoodLike) => MoodPreset;
   /** Pins thin-lens DOF focus directly onto `subjectWorldPos` along the camera's forward axis. */
@@ -159,7 +246,7 @@ export type LockedPostStack = {
 /**
  * Builds the locked universal post-processing stack in one call. Mount the returned
  * objects inside `<EffectComposer multisampling={4}>` in exact order:
- * `ink -> lens.pre -> lens.main -> bloom -> tone -> grade -> [smaa] -> grain`.
+ * `ink -> lens.pre -> lens.main -> bloom -> vignette -> grain -> tone (AgX / ACES_FILMIC) -> [grade] -> [smaa]`.
  */
 export function createLockedPostStack(
   scene: THREE.Scene,
@@ -186,13 +273,18 @@ export function createLockedPostStack(
     luminanceSmoothing: initialMood.bloom.luminanceSmoothing,
     radius: initialMood.bloom.radius,
   });
-  const tone = new ToneMappingEffect({ mode: resolveToneMappingMode(opts.toneMappingMode ?? "agx") });
-  const grade = new GradeEffect(initialMood.grade, initialMood.gradeAmount);
-  const smaa = opts.enableSMAA ? new SMAAEffect({ preset: resolveSmaaPreset(opts.smaaPreset ?? "high") }) : null;
+  const vignette = new VignetteEffect({
+    eskil: false,
+    offset: THREE.MathUtils.clamp(opts.vignetteOffset ?? 0.32, 0.1, 0.6),
+    darkness: THREE.MathUtils.clamp(opts.vignetteDarkness ?? 0.42, 0.0, 0.75),
+  });
   const grain = new GrainEffect({
     amount: opts.grainAmount ?? initialMood.antiBandingGrain,
     cellPx: opts.grainCellPx ?? 1.25,
   });
+  const tone = new ToneMappingEffect({ mode: resolveToneMappingMode(opts.toneMappingMode ?? "agx") });
+  const grade = new GradeEffect(initialMood.grade, initialMood.gradeAmount);
+  const smaa = opts.enableSMAA ? new SMAAEffect({ preset: resolveSmaaPreset(opts.smaaPreset ?? "high") }) : null;
 
   let activeMoodId = initialMood.id;
 
@@ -224,10 +316,11 @@ export function createLockedPostStack(
     ink,
     lens,
     bloom,
+    vignette,
+    grain,
     tone,
     grade,
     smaa,
-    grain,
     applyMood,
     pinFocusToSubject(cam, subjectWorldPos, cInfPx) {
       const dist = computeSubjectFocusDistance(cam, subjectWorldPos);
@@ -243,10 +336,11 @@ export function createLockedPostStack(
       ink.dispose();
       lens.dispose();
       bloom.dispose();
+      vignette.dispose();
+      grain.dispose();
       tone.dispose();
       grade.dispose();
       smaa?.dispose();
-      grain.dispose();
     },
   };
 }

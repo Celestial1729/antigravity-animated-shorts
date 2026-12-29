@@ -330,7 +330,7 @@ export function createSchematicExplainerCard(
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
 
-  const mat = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const mat = new THREE.MeshBasicMaterial({ map: texture, toneMapped: true });
   const geo = new THREE.PlaneGeometry(opts.widthMeters ?? 4.0, opts.heightMeters ?? 5.0);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = `SchematicExplainer_${spec.mode}`;

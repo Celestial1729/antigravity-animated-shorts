@@ -37,12 +37,14 @@ import { sampleCharacterLife } from "../rig/characterRig";
 export const MIN_LATHE_RADIAL_SEGMENTS = 28;
 /** Minimum radial subdivisions for seamless limbs and tapered sleeves. */
 export const MIN_CAPSULE_RADIAL_SEGMENTS = 20;
+/** Universal minimum roughness floor across ALL matte character surfaces (skin, leather, cloth, hair). */
+export const MIN_MATTE_ROUGHNESS = 0.78;
 /** Minimum roughness floor on matte garments/wardrobe so dark cloth never sparkles. */
 export const MIN_MATTE_CLOTH_ROUGHNESS = 0.86;
 /** Minimum roughness floor on dark hair, facial hair, and cloth headwear. */
 export const MIN_MATTE_HAIR_ROUGHNESS = 0.91;
-/** Maximum envMap/specular reflection multiplier on outlined matte character surfaces. */
-export const MAX_OUTLINED_SPECULAR_ENV = 0.22;
+/** Maximum envMap/specular reflection multiplier on outlined matte character surfaces (<= 0.30). */
+export const MAX_OUTLINED_SPECULAR_ENV = 0.30;
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const clamp01 = (v: number) => clamp(v, 0, 1);
@@ -56,10 +58,12 @@ export type MatteWardrobeOptions = {
   accentColor?: THREE.ColorRepresentation;
   /** Subtle seam/crease shade (kept soft to prevent pan moire). */
   seamColor?: THREE.ColorRepresentation;
-  /** Surface kind controls minimum roughness floor (`hair`/`headwear` >= 0.91, `cloth` >= 0.86). */
+  /** Surface kind controls minimum roughness floor (all >= 0.78; cloth >= 0.86; hair/headwear >= 0.91). */
   surfaceKind?: "cloth" | "heavy_fabric" | "hair" | "headwear" | "leather" | "skin";
-  /** Requested roughness (clamped upward to surface-kind anti-shimmer floor). */
+  /** Requested roughness (clamped upward to >= 0.78 universal matte floor). */
   roughness?: number;
+  /** Optional envMapIntensity override (strictly clamped <= 0.30). */
+  envMapIntensity?: number;
   /** Subtle normal relief strength (clamped <= 0.65 on matte surfaces to prevent micro-sparkle). */
   normalScale?: number;
   /** Deterministic texture seed. */
@@ -72,26 +76,24 @@ export type MatteWardrobeOptions = {
 
 /**
  * Creates a cohesive matte-textured wardrobe, headwear, or hair `MeshStandardMaterial`
- * with subtle woven/organic noise, clean soft seams, clamped specular reflection, and
- * enforced minimum roughness so dark surfaces never produce yellow/white sparkle aliasing
- * during camera pans.
+ * with subtle woven/organic noise, clean soft seams, clamped specular reflection (`envMapIntensity <= 0.30`),
+ * enforced matte roughness (`>= 0.78` universal, `>= 0.86` cloth, `>= 0.91` hair/headwear),
+ * `THREE.SRGBColorSpace` on `map`, and linear `THREE.NoColorSpace` on `normalMap`.
  */
 export function createMatteWardrobeMaterial(opts: MatteWardrobeOptions): THREE.MeshStandardMaterial {
   const kind = opts.surfaceKind ?? "cloth";
   const minRough =
     kind === "hair" || kind === "headwear"
       ? MIN_MATTE_HAIR_ROUGHNESS
-      : kind === "leather"
-        ? 0.72
-        : kind === "skin"
-          ? 0.78
-          : MIN_MATTE_CLOTH_ROUGHNESS;
+      : kind === "leather" || kind === "skin"
+        ? MIN_MATTE_ROUGHNESS
+        : MIN_MATTE_CLOTH_ROUGHNESS;
 
   const baseCol = new THREE.Color(opts.baseColor);
   const srgbLuma = 0.2126 * baseCol.r + 0.7152 * baseCol.g + 0.0722 * baseCol.b;
   // Dark non-metal surfaces get an extra roughness lift to kill grazing specular pinpoints
   const darkLift = srgbLuma < 0.18 && kind !== "leather" ? 0.04 : 0;
-  const finalRoughness = clamp(Math.max(opts.roughness ?? minRough, minRough + darkLift), 0.72, 0.99);
+  const finalRoughness = clamp(Math.max(opts.roughness ?? minRough, minRough + darkLift), MIN_MATTE_ROUGHNESS, 0.99);
 
   const pbr = createPBRTextureSet({
     preset: kind === "leather" ? "agedPlaster" : "translucentPaper",
@@ -105,9 +107,15 @@ export function createMatteWardrobeMaterial(opts: MatteWardrobeOptions): THREE.M
     worldSize: opts.worldSize ?? [0.9, 0.9],
   });
 
+  // Explicit Three.js color-space invariants: SRGB on albedo map, linear NoColorSpace on normal/roughness
+  pbr.map.colorSpace = THREE.SRGBColorSpace;
+  pbr.normalMap.colorSpace = THREE.NoColorSpace;
+  pbr.roughnessMap.colorSpace = THREE.NoColorSpace;
+
   // On very dark cloth/headwear, omit roughnessMap valleys that could dip below the matte floor
   const useRoughMap = kind === "leather" || (srgbLuma >= 0.22 && kind !== "hair" && kind !== "headwear");
   const nScale = clamp(opts.normalScale ?? (kind === "hair" ? 0.42 : 0.34), 0.0, 0.65);
+  const envInt = clamp(opts.envMapIntensity ?? 0.22, 0.0, MAX_OUTLINED_SPECULAR_ENV);
 
   const mat = new THREE.MeshStandardMaterial({
     map: pbr.map,
@@ -116,7 +124,7 @@ export function createMatteWardrobeMaterial(opts: MatteWardrobeOptions): THREE.M
     roughnessMap: useRoughMap ? pbr.roughnessMap : null,
     roughness: finalRoughness,
     metalness: kind === "leather" ? 0.04 : 0.0,
-    envMapIntensity: MAX_OUTLINED_SPECULAR_ENV,
+    envMapIntensity: envInt,
     side: opts.side ?? THREE.FrontSide,
   });
 
@@ -217,6 +225,125 @@ export function createSeamlessLimbGeometry(opts: SeamlessLimbOptions): THREE.Buf
   const geo = new THREE.LatheGeometry(pts, segs);
   geo.computeVertexNormals();
   return geo;
+}
+
+export type CapsuleLimbOptions = {
+  /** Total limb length from top socket to bottom tip (meters). */
+  length: number;
+  /** Capsule radius (meters). */
+  radius: number;
+  /** Hemisphere cap subdivisions (default 8). */
+  capSegments?: number;
+  /** Radial circumference subdivisions (clamped >= 20, default 24). */
+  radialSegments?: number;
+};
+
+/**
+ * Builds a smooth subdivided limb using Three.js `CapsuleGeometry(radius, midLength, capSegments, radialSegments)`
+ * (verified 4-argument signature on Three.js r170+, forward-compatible with newer releases), translated so
+ * the local origin sits cleanly at the top shoulder/hip/elbow/knee socket extending along `-Y`.
+ */
+export function createCapsuleLimbGeometry(opts: CapsuleLimbOptions): THREE.BufferGeometry {
+  const r = Math.max(0.012, opts.radius);
+  const totalLen = Math.max(r * 2.1, opts.length);
+  const midLen = Math.max(0.01, totalLen - r * 2);
+  const capSegs = Math.max(6, Math.round(opts.capSegments ?? 8));
+  const radSegs = Math.max(MIN_CAPSULE_RADIAL_SEGMENTS, Math.round(opts.radialSegments ?? 24));
+
+  const geo = new THREE.CapsuleGeometry(r, midLen, capSegs, radSegs);
+  // Anchor top socket cleanly at y = 0, extending downward along -Y
+  geo.translate(0, -(midLen * 0.5 + r), 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export type TubeLimbOptions = {
+  /** Ordered 3D spline control points (e.g. `[socket, joint, anchor]`). */
+  points: THREE.Vector3[];
+  /** Tube cross-section radius (meters, default 0.045). */
+  radius?: number;
+  /** Subdivisions along spline curve (default 24). */
+  tubularSegments?: number;
+  /** Radial cross-section segments (clamped >= 20, default 20). */
+  radialSegments?: number;
+};
+
+/**
+ * Builds a continuous curved limb, bent sleeve, strap, or flowing appendage using a centripetal
+ * `THREE.CatmullRomCurve3` swept by `THREE.TubeGeometry` — zero boxy breaks or exposed joint spheres.
+ */
+export function createTubeLimbGeometry(opts: TubeLimbOptions): THREE.BufferGeometry {
+  if (opts.points.length < 2) {
+    throw new Error("createTubeLimbGeometry requires at least 2 control points.");
+  }
+  const curve = new THREE.CatmullRomCurve3(
+    opts.points.map((p) => p.clone()),
+    false,
+    "centripetal",
+  );
+  const tubularSegs = Math.max(12, Math.round(opts.tubularSegments ?? 24));
+  const radialSegs = Math.max(MIN_CAPSULE_RADIAL_SEGMENTS, Math.round(opts.radialSegments ?? 20));
+  const geo = new THREE.TubeGeometry(curve, tubularSegs, Math.max(0.01, opts.radius ?? 0.045), radialSegs, false);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export type SolvedLimb3D = {
+  socket: THREE.Vector3;
+  joint: THREE.Vector3;
+  anchor: THREE.Vector3;
+  bendAngleRad: number;
+  clamped: boolean;
+};
+
+/**
+ * Pure-function analytical 3D 2-bone IK solver (zero stateful `lerp`, zero `clock.getDelta()`,
+ * 100% deterministic for Remotion parallel frame rendering). Resolves the exact elbow/knee
+ * world position along the plane defined by `socket -> target` and `poleDir`.
+ */
+export function solveTwoBoneIK3D(
+  socket: THREE.Vector3,
+  target: THREE.Vector3,
+  poleDir: THREE.Vector3,
+  upperLen: number,
+  lowerLen: number,
+): SolvedLimb3D {
+  const l1 = Math.max(1e-3, upperLen);
+  const l2 = Math.max(1e-3, lowerLen);
+  const toTarget = target.clone().sub(socket);
+  const rawDist = toTarget.length();
+  const dir = rawDist > 1e-6 ? toTarget.clone().multiplyScalar(1 / rawDist) : new THREE.Vector3(0, -1, 0);
+
+  const minReach = Math.abs(l1 - l2) + 1e-3;
+  const maxReach = (l1 + l2) * 0.995;
+  const dist = clamp(rawDist, minReach, maxReach);
+  const clamped = rawDist > maxReach || rawDist < minReach;
+
+  // Orthonormalize pole direction perpendicular to socket->target axis
+  const bendAxis = poleDir.clone().addScaledVector(dir, -poleDir.dot(dir));
+  if (bendAxis.lengthSq() < 1e-6) {
+    bendAxis.set(0, 0, 1).addScaledVector(dir, -dir.z);
+    if (bendAxis.lengthSq() < 1e-6) bendAxis.set(1, 0, 0);
+  }
+  bendAxis.normalize();
+
+  const cosA = clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const cosBend = clamp((l1 * l1 + l2 * l2 - dist * dist) / (2 * l1 * l2), -1, 1);
+
+  const joint = socket
+    .clone()
+    .addScaledVector(dir, l1 * cosA)
+    .addScaledVector(bendAxis, l1 * sinA);
+  const anchor = clamped ? socket.clone().addScaledVector(dir, dist) : target.clone();
+
+  return {
+    socket: socket.clone(),
+    joint,
+    anchor,
+    bendAngleRad: Math.PI - Math.acos(cosBend),
+    clamped,
+  };
 }
 
 export type SculptedHand3DOptions = {
@@ -1089,6 +1216,26 @@ export function validateCharacterMeshStandards(root: THREE.Object3D): CharacterS
     for (const m of mats) {
       const std = m as THREE.MeshStandardMaterial;
       if (!std || !std.isMeshStandardMaterial) continue;
+      if (std.roughness < MIN_MATTE_ROUGHNESS && std.metalness < 0.25) {
+        violations.push(
+          `Matte character surface "${mesh.name}" has roughness ${std.roughness.toFixed(2)} < ${MIN_MATTE_ROUGHNESS}. Use createMatteWardrobeMaterial.`,
+        );
+      }
+      if ((std.envMapIntensity ?? 1) > MAX_OUTLINED_SPECULAR_ENV && std.metalness < 0.25) {
+        violations.push(
+          `Outlined matte character surface "${mesh.name}" has envMapIntensity ${(std.envMapIntensity ?? 1).toFixed(2)} > ${MAX_OUTLINED_SPECULAR_ENV}. Clamp <= 0.30.`,
+        );
+      }
+      if (std.map && std.map.colorSpace !== THREE.SRGBColorSpace) {
+        violations.push(
+          `Albedo map on "${mesh.name}" must use THREE.SRGBColorSpace (found "${std.map.colorSpace}").`,
+        );
+      }
+      if (std.normalMap && std.normalMap.colorSpace !== THREE.NoColorSpace) {
+        violations.push(
+          `Normal map on "${mesh.name}" must use linear THREE.NoColorSpace (found "${std.normalMap.colorSpace}").`,
+        );
+      }
       const luma = 0.2126 * std.color.r + 0.7152 * std.color.g + 0.0722 * std.color.b;
       const isDarkNonMetal = luma < 0.22 && std.metalness < 0.25;
       const isHairOrCloth =
