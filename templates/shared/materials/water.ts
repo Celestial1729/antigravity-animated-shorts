@@ -67,10 +67,10 @@ export const WATER_WAVE_PRESETS: Record<WaterSeaState, [GerstnerWaveSpec, Gerstn
     { dir: [-0.84, -0.54], steepness: 0.025, wavelength: 3.4, speed: 1.15 },
   ],
   coastal: [
-    { dir: [0.88, 0.47], steepness: 0.135, wavelength: 16.5, speed: 1.05 },
-    { dir: [-0.38, 0.92], steepness: 0.105, wavelength: 10.4, speed: 1.15 },
-    { dir: [0.42, -0.91], steepness: 0.080, wavelength: 6.2, speed: 1.25 },
-    { dir: [-0.82, -0.57], steepness: 0.060, wavelength: 3.7, speed: 1.35 },
+    { dir: [0.88, 0.47], steepness: 0.095, wavelength: 16.5, speed: 1.05 },
+    { dir: [-0.38, 0.92], steepness: 0.075, wavelength: 10.4, speed: 1.15 },
+    { dir: [0.42, -0.91], steepness: 0.055, wavelength: 6.2, speed: 1.25 },
+    { dir: [-0.82, -0.57], steepness: 0.040, wavelength: 3.7, speed: 1.35 },
   ],
   choppy: [
     { dir: [0.85, 0.52], steepness: 0.21, wavelength: 15.0, speed: 1.32 },
@@ -339,7 +339,7 @@ export function createAnimatedWaterSurface(
     uSunDir: { value: sunDir },
     uRippleMap: { value: normalMap },
     uRippleTileInv: { value: 1.0 / Math.max(1.0, opts.rippleTileMeters ?? 7.5) },
-    uRippleStrength: { value: THREE.MathUtils.clamp(opts.rippleStrength ?? 0.65, 0.05, 1.4) },
+    uRippleStrength: { value: THREE.MathUtils.clamp(opts.rippleStrength ?? 0.36, 0.05, 1.4) },
     uShimmerFade: {
       value: new THREE.Vector2(
         opts.shimmerFadeRange?.[0] ?? 42,
@@ -350,10 +350,10 @@ export function createAnimatedWaterSurface(
       value: new THREE.Vector3(
         Math.max(0.2, opts.shallowDepthMeters ?? 2.4),
         Math.max(1.5, opts.deepDepthMeters ?? 9.5),
-        Math.max(0.15, opts.foamDepthMeters ?? 0.85),
+        Math.max(0.15, opts.foamDepthMeters ?? 0.65),
       ),
     },
-    uMaxSpecGlint: { value: THREE.MathUtils.clamp(opts.maxSpecularGlint ?? 0.92, 0.35, 1.05) },
+    uMaxSpecGlint: { value: THREE.MathUtils.clamp(opts.maxSpecularGlint ?? 0.55, 0.25, 1.05) },
     uContactZones: { value: contactUniforms },
     uContactCount: { value: 0 },
   };
@@ -374,9 +374,9 @@ export function createAnimatedWaterSurface(
 
   const material = new THREE.MeshStandardMaterial({
     color: "#ffffff",
-    roughness: THREE.MathUtils.clamp(moodPreset.water.roughness, 0.08, 0.34),
-    metalness: 0.14,
-    envMapIntensity: 0.85,
+    roughness: THREE.MathUtils.clamp(moodPreset.water.roughness, 0.16, 0.36),
+    metalness: 0.08,
+    envMapIntensity: 0.42,
   });
 
   material.customProgramCacheKey = () => `universal_shadow_water_v5_${seaState}`;
@@ -571,12 +571,12 @@ export function createAnimatedWaterSurface(
             objFoam = max(objFoam, ring * smoothstep(0.34, 0.74, foamNoise + 0.18));
           }
 
-          // Subtle breaking whitecap lace on tall choppy crests
-          float crestFoam = smoothstep(0.24, 0.52, vWaterCrest + (foamNoise - 0.5) * 0.24) * 0.55 * detailAtten;
-          float totalFoam = clamp(max(max(shoreFoam, objFoam), crestFoam), 0.0, 0.92);
+          // Subtle breaking whitecap lace strictly on tall choppy wave peaks (never striping normal coastal swells)
+          float crestFoam = smoothstep(0.36, 0.72, vWaterCrest + (foamNoise - 0.5) * 0.16) * 0.24 * detailAtten;
+          float totalFoam = clamp(max(max(shoreFoam * 0.78, objFoam), crestFoam), 0.0, 0.88);
 
           waterCol *= contactAO;
-          diffuseColor.rgb = mix(waterCol, uFoamCol, totalFoam);
+          diffuseColor.rgb = mix(waterCol * 0.72, uFoamCol * 0.84, totalFoam);
         }
         `,
       )
@@ -614,19 +614,19 @@ export function createAnimatedWaterSurface(
 
           // 2. Backlit subsurface scatter on wave crests (respects cast shadows via directDiffuse energy!)
           vec3 wViewDir = normalize(cameraPosition - vWaterWorldPos);
-          float sunLitFactor = clamp(dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)) * 2.4, 0.08, 1.0);
+          float sunLitFactor = clamp(dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)) * 2.0, 0.06, 1.0);
           float backLight = pow(clamp(dot(wViewDir, -normalize(uSunDir)), 0.0, 1.0), 3.0);
-          float crestThin = smoothstep(-0.04, 0.34, vWaterCrest);
-          vec3 sssTint = mix(uShallowCol, vec3(0.30, 0.95, 0.92), 0.45);
-          reflectedLight.indirectDiffuse += sssTint * (0.28 + 0.72 * backLight) * crestThin * sunLitFactor * 0.42;
+          float crestThin = smoothstep(0.06, 0.42, vWaterCrest);
+          vec3 sssTint = mix(uShallowCol, vec3(0.22, 0.88, 0.88), 0.40);
+          reflectedLight.indirectDiffuse += sssTint * (0.24 + 0.76 * backLight) * crestThin * sunLitFactor * 0.18;
 
-          // 3. Crisp Schlick Fresnel reflection toward bright mood sky gradient
+          // 3. Controlled Schlick Fresnel reflection toward mood sky gradient (preserves deep sapphire water hues!)
           vec3 wNorm = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
           float ndv = clamp(dot(wNorm, wViewDir), 0.0, 1.0);
-          float fresnel = pow(1.0 - ndv, 4.0);
+          float fresnel = pow(1.0 - ndv, 4.5);
           vec3 reflDir = reflect(-wViewDir, wNorm);
           vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.55, max(0.0, reflDir.y)));
-          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, skyRefl * 0.92, fresnel * 0.68);
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, skyRefl * 0.48, fresnel * 0.42);
         }
         `,
       );
@@ -649,7 +649,7 @@ export function createAnimatedWaterSurface(
     skyHorizCol.set(p.sky.colors[0]);
     skyZenithCol.set(p.sky.colors[3]);
     sunDir.copy(lightDirectionFromAngles(p.key.azimuthDeg, p.key.elevationDeg));
-    material.roughness = THREE.MathUtils.clamp(p.water.roughness, 0.08, 0.34);
+    material.roughness = THREE.MathUtils.clamp(p.water.roughness, 0.16, 0.36);
   };
 
   return {

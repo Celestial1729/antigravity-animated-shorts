@@ -153,47 +153,47 @@ export class GradeEffect extends Effect {
  *  Every preset enforces warm-vs-cool complementary separation (cool shadow pockets vs crisp warm
  *  highlights), punchy S-curve contrast, and subtle vibrance lift (banning dull monochrome washes). */
 export const GRADE_DAWN: GradeParams = {
-  ky: [0, 0.085, 0.242, 0.542, 0.822, 0.948, 1],
-  sat: [1.02, 1.18, 1.20],
-  tintS: [0.022, -0.004], tintM: [0.002, 0.002], tintH: [-0.012, 0.010],
-  vig: [0.16, 0.44],
+  ky: [0, 0.088, 0.246, 0.542, 0.822, 0.948, 1],
+  sat: [1.00, 1.04, 1.04],
+  tintS: [0.014, -0.003], tintM: [0.000, 0.002], tintH: [-0.010, 0.008],
+  vig: [0.14, 0.44],
 };
 export const GRADE_DAY2: GradeParams = {
-  ky: [0, 0.092, 0.258, 0.568, 0.838, 0.952, 1],
-  sat: [1.04, 1.20, 1.18],
-  tintS: [0.020, -0.004], tintM: [0.002, 0.001], tintH: [-0.008, 0.005],
-  vig: [0.12, 0.50],
+  ky: [0, 0.094, 0.258, 0.562, 0.836, 0.952, 1],
+  sat: [1.00, 1.04, 1.02],
+  tintS: [0.012, -0.003], tintM: [-0.002, 0.002], tintH: [-0.008, 0.006],
+  vig: [0.10, 0.50],
 };
 export const GRADE_BRIGHT_COASTAL: GradeParams = {
-  ky: [0, 0.095, 0.264, 0.574, 0.844, 0.954, 1],
-  sat: [1.06, 1.24, 1.20],
-  tintS: [0.024, -0.006], tintM: [0.004, -0.002], tintH: [-0.008, 0.005],
-  vig: [0.10, 0.52],
+  ky: [0, 0.096, 0.264, 0.568, 0.842, 0.954, 1],
+  sat: [1.02, 1.05, 1.03],
+  tintS: [0.014, -0.004], tintM: [0.000, 0.001], tintH: [-0.008, 0.006],
+  vig: [0.09, 0.52],
 };
 export const GRADE_OVERCAST_COASTAL: GradeParams = {
-  ky: [0, 0.086, 0.244, 0.542, 0.816, 0.942, 1],
-  sat: [1.00, 1.14, 1.12],
-  tintS: [0.022, -0.005], tintM: [0.005, -0.002], tintH: [-0.006, 0.004],
-  vig: [0.15, 0.46],
+  ky: [0, 0.088, 0.246, 0.542, 0.816, 0.942, 1],
+  sat: [1.00, 1.03, 1.02],
+  tintS: [0.014, -0.004], tintM: [0.002, -0.001], tintH: [-0.005, 0.003],
+  vig: [0.14, 0.46],
 };
 export const GRADE_OVERCAST: GradeParams = GRADE_OVERCAST_COASTAL;
 export const GRADE_GOLDEN2: GradeParams = {
-  ky: [0, 0.086, 0.242, 0.546, 0.826, 0.950, 1],
-  sat: [1.02, 1.20, 1.22],
-  tintS: [0.026, -0.004], tintM: [0.002, 0.003], tintH: [-0.016, 0.010],
-  vig: [0.16, 0.44],
+  ky: [0, 0.088, 0.244, 0.546, 0.826, 0.950, 1],
+  sat: [1.00, 1.05, 1.06],
+  tintS: [0.016, -0.003], tintM: [0.000, 0.003], tintH: [-0.012, 0.009],
+  vig: [0.14, 0.44],
 };
 export const GRADE_SUNSET: GradeParams = {
-  ky: [0, 0.078, 0.224, 0.522, 0.812, 0.944, 1],
-  sat: [1.02, 1.22, 1.24],
-  tintS: [0.028, -0.002], tintM: [0.005, 0.006], tintH: [-0.018, 0.012],
-  vig: [0.20, 0.42],
+  ky: [0, 0.080, 0.226, 0.524, 0.812, 0.944, 1],
+  sat: [1.00, 1.06, 1.06],
+  tintS: [0.018, -0.002], tintM: [0.003, 0.005], tintH: [-0.014, 0.010],
+  vig: [0.18, 0.42],
 };
 export const GRADE_NIGHT: GradeParams = {
-  ky: [0, 0.068, 0.202, 0.488, 0.788, 0.935, 1],
-  sat: [1.04, 1.18, 1.20],
-  tintS: [0.030, -0.006], tintM: [0.014, -0.003], tintH: [-0.010, 0.009],
-  vig: [0.24, 0.40],
+  ky: [0, 0.070, 0.204, 0.490, 0.788, 0.935, 1],
+  sat: [1.02, 1.05, 1.05],
+  tintS: [0.020, -0.004], tintM: [0.008, -0.002], tintH: [-0.008, 0.008],
+  vig: [0.22, 0.40],
 };
 
 export type GradeMoodKey =
@@ -222,16 +222,16 @@ export const GRADES: Record<GradeMoodKey, GradeParams> = {
 };
 
 export const GRADE_STRENGTH: Record<GradeMoodKey, number> = {
-  dawn: 0.92,
-  day: 0.90,
-  daylight: 0.90,
-  bright_coastal: 0.92,
-  overcast: 0.90,
-  overcast_coastal: 0.90,
-  golden: 0.94,
-  golden_hour: 0.94,
-  sunset: 0.94,
-  night: 0.94,
+  dawn: 0.48,
+  day: 0.44,
+  daylight: 0.44,
+  bright_coastal: 0.46,
+  overcast: 0.46,
+  overcast_coastal: 0.46,
+  golden: 0.52,
+  golden_hour: 0.52,
+  sunset: 0.54,
+  night: 0.54,
 };
 
 /** Apply the preset of a lighting mood to the effect (only touches uniforms when the mood changes). */

@@ -239,8 +239,8 @@ export const MOOD_PRESETS: Record<MoodId, MoodPreset> = {
     recommendedPalette: "crisp_daylight_vivid",
     toneMappingExposure: 1.22,
     key: {
-      color: "#fff5df",
-      intensity: 3.40,
+      color: "#ffe8bd",
+      intensity: 3.45,
       azimuthDeg: 58,
       elevationDeg: 46,
       shadowBias: -0.00025,
@@ -249,22 +249,22 @@ export const MOOD_PRESETS: Record<MoodId, MoodPreset> = {
     },
     hemi: {
       skyColor: COOL_HEMI_BOUNCE_DAY,
-      groundColor: "#4f6f9e",
-      intensity: 1.05,
+      groundColor: "#7a7368",
+      intensity: 0.92,
     },
     ambient: {
-      color: "#8fc2ff",
-      intensity: 0.26,
+      color: "#c4d8f0",
+      intensity: 0.22,
     },
     rim: {
-      color: "#d4ecff",
-      intensity: 0.85,
+      color: "#ffecc4",
+      intensity: 0.72,
       azimuthOffsetDeg: -148,
       elevationDeg: 32,
     },
     fog: {
-      color: "#b4e1ff",
-      density: 0.0016,
+      color: "#c7e4ff",
+      density: 0.0014,
       inkFadeStart: 30,
       inkFadeEnd: 138,
       inkFogSuppress: 0.72,
@@ -289,7 +289,7 @@ export const MOOD_PRESETS: Record<MoodId, MoodPreset> = {
       deepColor: "#12479c",
       specularTint: "#fff6de",
       foamColor: "#e6fcff",
-      roughness: 0.14,
+      roughness: 0.18,
     },
     celestial: {
       visible: false,
@@ -307,7 +307,7 @@ export const MOOD_PRESETS: Record<MoodId, MoodPreset> = {
       emissiveIntensity: 1.30,
     },
     colorGrade: {
-      saturationBoost: 0.24,
+      saturationBoost: 0.22,
       contrastLift: 0.10,
       skinProtect: 0.45,
     },
@@ -326,10 +326,10 @@ export const MOOD_PRESETS: Record<MoodId, MoodPreset> = {
     id: "bright_coastal",
     label: "Bright Coastal Turquoise & Sun",
     recommendedPalette: "vibrant_coastal_tropical",
-    toneMappingExposure: 1.26,
+    toneMappingExposure: 1.24,
     key: {
-      color: "#fff8e6",
-      intensity: 3.65,
+      color: "#ffecd0",
+      intensity: 3.60,
       azimuthDeg: 52,
       elevationDeg: 50,
       shadowBias: -0.00025,
@@ -338,22 +338,22 @@ export const MOOD_PRESETS: Record<MoodId, MoodPreset> = {
     },
     hemi: {
       skyColor: COOL_HEMI_BOUNCE_DAY,
-      groundColor: "#3ea6c4",
-      intensity: 1.18,
+      groundColor: "#638a96",
+      intensity: 0.96,
     },
     ambient: {
-      color: "#8cd8ff",
-      intensity: 0.29,
+      color: "#c2e0f5",
+      intensity: 0.24,
     },
     rim: {
-      color: "#c7f5ff",
-      intensity: 0.92,
+      color: "#fff1d0",
+      intensity: 0.78,
       azimuthOffsetDeg: -145,
       elevationDeg: 34,
     },
     fog: {
-      color: "#b0f0ff",
-      density: 0.0014,
+      color: "#bfeaff",
+      density: 0.0013,
       inkFadeStart: 32,
       inkFadeEnd: 145,
       inkFogSuppress: 0.70,
@@ -998,7 +998,7 @@ export function createProceduralSkyEnvMap(
 ): ProceduralSkyEnvHandle {
   const preset = getMoodPreset(mood);
   const sigma = THREE.MathUtils.clamp(opts.sigma ?? 0.04, 0.0, 0.15);
-  const gain = THREE.MathUtils.clamp(opts.iblGain ?? 1.05, 0.4, 2.0);
+  const gain = THREE.MathUtils.clamp(opts.iblGain ?? 0.48, 0.2, 1.5);
 
   const envScene = new THREE.Scene();
   const sunDir = lightDirectionFromAngles(preset.key.azimuthDeg, preset.key.elevationDeg);
@@ -1008,8 +1008,8 @@ export function createProceduralSkyEnvMap(
       uZenith: { value: new THREE.Color(preset.sky.colors[4]).multiplyScalar(gain) },
       uMidSky: { value: new THREE.Color(preset.sky.colors[2]).multiplyScalar(gain) },
       uHorizon: { value: new THREE.Color(preset.sky.colors[0]).multiplyScalar(gain) },
-      uGround: { value: new THREE.Color(preset.hemi.groundColor).multiplyScalar(gain * 0.95) },
-      uKeyCol: { value: new THREE.Color(preset.key.color).multiplyScalar(gain * 1.4) },
+      uGround: { value: new THREE.Color(preset.hemi.groundColor).multiplyScalar(gain * 0.90) },
+      uKeyCol: { value: new THREE.Color(preset.key.color).multiplyScalar(gain * 1.65) },
       uSunDir: { value: sunDir },
     },
     vertexShader: /* glsl */ `
@@ -1035,10 +1035,10 @@ export function createProceduralSkyEnvMap(
           col = mix(uHorizon, uMidSky, smoothstep(0.0, 0.35, y));
           col = mix(col, uZenith, smoothstep(0.32, 0.90, y));
         } else {
-          col = mix(uHorizon * 0.72, uGround, smoothstep(0.0, -0.45, y));
+          col = mix(uHorizon * 0.55, uGround, smoothstep(0.0, -0.45, y));
         }
         float sunLobe = pow(max(0.0, dot(d, normalize(uSunDir))), 18.0);
-        col += uKeyCol * sunLobe * 0.85;
+        col += uKeyCol * sunLobe * 0.95;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
