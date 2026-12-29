@@ -73,17 +73,19 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   );
   useEffect(() => () => fx.dispose(), [fx]);
   // Locked composer pass order:
-  //   Scene -> Selective Ink -> Thin-Lens DOF -> HDR Bloom -> Vignette/Grain -> ToneMapping (AgX / ACES_FILMIC) -> [Grade / SMAA]
+  //   Scene -> Selective Ink -> Thin-Lens DOF -> HDR Bloom -> ToneMapping (AgX / ACES_FILMIC)
+  //   -> Color Grade (VividColorGradeEffect + optional GradeEffect) -> Vignette -> Anti-Banding Grain -> [SMAA]
   const post = useMemo(() => {
     const passes: React.ReactElement[] = [];
     if (on.ink) passes.push(<primitive key="ink" object={fx.ink} dispose={null} />);
     if (on.lens && on.pre) passes.push(<primitive key="lens-pre" object={fx.lens.pre} dispose={null} />);
     if (on.lens) passes.push(<primitive key="lens-main" object={fx.lens.main} dispose={null} />);
     if (on.bloom) passes.push(<primitive key="bloom" object={fx.bloom} dispose={null} />);
+    passes.push(<primitive key="tone" object={fx.tone} dispose={null} />);
+    if (on.grade) passes.push(<primitive key="color-grade" object={fx.colorGrade} dispose={null} />);
+    if (on.grade) passes.push(<primitive key="grade" object={fx.grade} dispose={null} />);
     if (on.vignette) passes.push(<primitive key="vignette" object={fx.vignette} dispose={null} />);
     if (on.grain) passes.push(<primitive key="grain" object={fx.grain} dispose={null} />);
-    passes.push(<primitive key="tone" object={fx.tone} dispose={null} />);
-    if (on.grade) passes.push(<primitive key="grade" object={fx.grade} dispose={null} />);
     if (on.smaa && fx.smaa) passes.push(<primitive key="smaa" object={fx.smaa} dispose={null} />);
     return <EffectComposer multisampling={4}>{passes}</EffectComposer>;
   }, [fx, on]);
@@ -107,7 +109,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
 const dprOverride = () => (getInputProps() as { post?: { dpr?: number } }).post?.dpr;
 const ShotView: React.FC<{ id: number; kit: Kit; alpha: number }> = ({ id, kit, alpha }) => (
   <AbsoluteFill style={{ opacity: alpha }}>
-    <ThreeCanvas width={1080} height={1920} {...(dprOverride() ? { dpr: dprOverride() } : {})} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
+    <ThreeCanvas width={1080} height={1920} {...(dprOverride() ? { dpr: dprOverride() } : {})} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.22 }}
       camera={{ fov: 40, near: 0.2, far: 1500 }}>
       <Inner id={id} kit={kit} />
     </ThreeCanvas>

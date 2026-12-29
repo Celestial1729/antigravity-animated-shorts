@@ -177,13 +177,20 @@ function scaleRGB(a: RGB, k: number): RGB {
  * tiled textures (which strobe and moiré during camera pans) by lifting ultra-dark crevices to at
  * least `minFloor` of the surface base luminance.
  */
-function softenCreviceColor(crevice: RGB, base: RGB, minFloor = 0.30): RGB {
+function softenCreviceColor(crevice: RGB, base: RGB, minFloor = 0.42): RGB {
+  const floor = Math.max(0.40, minFloor);
   const lumBase = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
   const lumCrev = 0.2126 * crevice[0] + 0.7152 * crevice[1] + 0.0722 * crevice[2];
-  const targetMin = lumBase * minFloor;
+  const targetMin = Math.max(lumBase * floor, 52);
   if (lumCrev >= targetMin) return crevice;
-  const lift = clamp01((targetMin - lumCrev) / Math.max(1e-3, lumBase - lumCrev));
-  return mixRGB(crevice, base, Math.max(lift * 0.72, 0.22));
+  const lift = clamp01((targetMin - lumCrev) / Math.max(1e-3, Math.max(lumBase, 96) - lumCrev));
+  const mixed = mixRGB(crevice, base, Math.max(lift * 0.76, 0.28));
+  // Subtle cool-slate blue lift prevents muddy black-brown mortar grime
+  return [
+    Math.max(mixed[0], 48),
+    Math.max(mixed[1], 52),
+    Math.max(mixed[2], 60),
+  ];
 }
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement {
@@ -741,9 +748,9 @@ function synthesizePreset(opts: PBRMaterialOptions, size: number): SynthOutput {
   } else if (preset === "dappledFoliage") {
     defaultTile = [1.8, 1.8];
     defaultNormalStrength = 2.6;
-    const litLeaf = parseColor(opts.baseColor ?? "#477542");
-    const shadeLeaf = parseColor(opts.accentColor ?? "#244028");
-    const tipLeaf = parseColor(opts.creviceColor ?? "#6e9a54");
+    const litLeaf = parseColor(opts.baseColor ?? "#2fa356");
+    const shadeLeaf = parseColor(opts.accentColor ?? "#145940");
+    const tipLeaf = parseColor(opts.creviceColor ?? "#8fd944");
     alpha = new Float32Array(size * size);
     const rng = seededRng(seed + 409);
 
@@ -1345,9 +1352,9 @@ export function buildLayeredTree(opts: {
   });
   const folMat = createPBRMaterial({
     preset: "dappledFoliage",
-    baseColor: opts.foliageBase ?? "#3e693c",
-    accentColor: opts.foliageShade ?? "#1f3823",
-    creviceColor: opts.foliageTip ?? "#628c4e",
+    baseColor: opts.foliageBase ?? "#2fa356",
+    accentColor: opts.foliageShade ?? "#145940",
+    creviceColor: opts.foliageTip ?? "#8fd944",
     seed: seed + 17,
     side: THREE.DoubleSide,
   });

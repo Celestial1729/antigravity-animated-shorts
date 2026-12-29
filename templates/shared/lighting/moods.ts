@@ -1,27 +1,30 @@
 /**
- * Universal High-Contrast Split-Toned Lighting Moods, Soft Atmospheric Fog & Feathered Light Shafts
- * -------------------------------------------------------------------------------------------------
- * Provides calibrated lighting, multi-stop sky domes, soft horizon atmospheric fog, height-fog
- * attenuation, feathered volumetric light shafts, water/cloud palettes, split-toned color grade
- * targets, and HDR-safe practical lights across six universal moods:
- *   - `dawn`
- *   - `daylight`      (alias: `day`)
- *   - `golden_hour`   (alias: `golden`)
+ * Universal Bright Punchy Split-Toned Lighting Moods, Procedural Sky-Dome IBL,
+ * Fire VFX Shaders & Exposure-Capped HDR Bloom Ceilings (`templates/shared/lighting/moods.ts`)
+ * --------------------------------------------------------------------------------------------
+ * Provides vivid, luminous, non-muddy lighting, procedural `PMREMGenerator` sky-dome IBL
+ * (zero external HDRs), multi-stop sky domes, light airy atmospheric fog, height-fog
+ * attenuation, feathered volumetric light shafts, rich orange-gold fire shaders, and
+ * HDR-safe practical/hot-emitter helpers across universal moods:
+ *   - `daylight`       (DEFAULT; alias: `day`)
+ *   - `bright_coastal`
+ *   - `golden_hour`    (alias: `golden`)
  *   - `sunset`
- *   - `overcast`      (alias: `overcast_coastal`)
+ *   - `overcast`       (alias: `overcast_coastal`)
  *   - `night`
+ *   - `dawn`           (preserved legacy mood)
  *
- * Universal Look-Dev Guarantees:
- *  1. High-contrast warm-vs-cool split-toning: strictly bans flat monochromatic/sepia/muddy washes
- *     where sky, fog, key light, shadows, and ground share one desaturated hue. Every preset pairs
- *     complementary warm key/highlights with cool slate/cobalt hemisphere fill & grounded shadows.
- *  2. Visible multi-stop zenith-to-horizon sky gradient above midground silhouettes (never swallowed
- *     by an opaque brown/grey fog curtain or hard diagonal horizon bands).
- *  3. Soft height/distance atmospheric perspective (`THREE.FogExp2` + `applyHeightFogToMaterial`).
- *  4. Feathered Gaussian volumetric light shafts (`createFeatheredLightShafts`) at low additive
- *     opacity — strictly banning sharp hard-edged cone/plane god-rays.
- *  5. HDR-safe emissive ceilings + bloom thresholds (`>= 1.12`) so lamps, embers, and rim lights
- *     visibly pop with colored radiance instead of clipping flat white.
+ * Calibrated Numeric Standards (overrides legacy <= 0.18 ambient cap for bright punchy look):
+ *   - `keyIntensity`: `2.8–3.8` (`daylight`, `bright_coastal`, `golden_hour`, `sunset`),
+ *                     `2.0–2.6` (`night`, `overcast`).
+ *   - `hemiIntensity`: `0.85–1.25` with vivid cool complementary bounce (`#6fb3ff` day/dusk/
+ *                      golden_hour, `#3f73d9` night) so shadows stay luminous blue/violet.
+ *   - `ambientIntensity`: `0.20–0.32` (prevents brown/black mud while keeping crisp relief).
+ *   - `toneMappingExposure`: `1.15–1.30` paired with `AgXToneMapping` or `ACESFilmicToneMapping`.
+ *   - Selective HDR Bloom: `mipmapBlur`, `luminanceThreshold` `1.08–1.20`, `luminanceSmoothing`
+ *     `0.08`, `intensity` `0.24–0.48`, `radius` `0.45–0.60`.
+ *   - Hot emitters (`toneMapped: false`): ONLY via `makeHotEmitterMaterial` / `applyHotEmitter`.
+ *   - Fire VFX gradient: `#ff5e00` outer -> `#ffaa00` mid -> `#fff0a8` tight inner core.
  */
 import * as THREE from "three";
 import {
@@ -30,17 +33,22 @@ import {
   type GradeParams,
 } from "../../bridge/grade";
 import { NOINK_LAYER } from "../materials/proceduralPBR";
+import type { PaletteThemeId } from "./palettes";
 
 export type MoodId =
-  | "dawn"
   | "daylight"
+  | "bright_coastal"
   | "golden_hour"
   | "sunset"
   | "overcast"
-  | "night";
+  | "night"
+  | "dawn";
 
 /** Legacy aliases supported for 100% backward compatibility with older templates. */
 export type MoodLike = MoodId | "day" | "golden" | "overcast_coastal";
+
+/** Universal default outdoor mood. */
+export const DEFAULT_MOOD: MoodId = "daylight";
 
 export function normalizeMoodId(mood: MoodLike): MoodId {
   if (mood === "day") return "daylight";
@@ -49,17 +57,46 @@ export function normalizeMoodId(mood: MoodLike): MoodId {
   return mood;
 }
 
-/**
- * Maximum safe linear emissive intensity for standard lit fixtures (`toneMapped: true`).
- * For true HDR emitters that need to push past the bloom threshold, use `applyHotEmitter` /
- * `createHotEmitterMaterial` (the ONLY helpers permitted to set `toneMapped: false`).
- */
+// ============================================================================
+// CALIBRATED NUMERIC CONSTANTS (LIGHTING, EXPOSURE, GRADE & HDR BLOOM)
+// ============================================================================
+
+/** Maximum safe linear emissive intensity for standard lit fixtures (`toneMapped: true`). */
 export const MAX_EMISSIVE_INTENSITY = 1.85;
-/** Hard ceiling on hemisphere / ambient fill intensity (keeps key-to-fill contrast crisp). */
-export const MAX_AMBIENT_INTENSITY = 0.18;
-/** Calibrated directional key light intensity band `[2.0 .. 3.1]`. */
-export const KEY_INTENSITY_MIN = 2.0;
-export const KEY_INTENSITY_MAX = 3.1;
+
+/** Calibrated directional key light intensity bands. */
+export const KEY_INTENSITY_DAY_MIN = 2.8;
+export const KEY_INTENSITY_DAY_MAX = 3.8;
+export const KEY_INTENSITY_LOW_MIN = 2.0;
+export const KEY_INTENSITY_LOW_MAX = 2.6;
+/** Backward-compatible overall key light envelope `[2.0 .. 3.8]`. */
+export const KEY_INTENSITY_MIN = KEY_INTENSITY_LOW_MIN;
+export const KEY_INTENSITY_MAX = KEY_INTENSITY_DAY_MAX;
+
+/** Calibrated vivid cool complementary hemisphere fill band `[0.85 .. 1.25]`. */
+export const HEMI_INTENSITY_MIN = 0.85;
+export const HEMI_INTENSITY_MAX = 1.25;
+
+/** Calibrated ambient fill band `[0.20 .. 0.32]` (avoids brown/black mud while keeping crisp shadows). */
+export const AMBIENT_INTENSITY_MIN = 0.20;
+export const AMBIENT_INTENSITY_MAX = 0.32;
+/** Backward-compatible alias reflecting updated ambient ceiling `0.32`. */
+export const MAX_AMBIENT_INTENSITY = AMBIENT_INTENSITY_MAX;
+
+/** Vivid cool complementary hemisphere sky-bounce tints (keep shadows luminous blue/violet). */
+export const COOL_HEMI_BOUNCE_DAY = "#6fb3ff";
+export const COOL_HEMI_BOUNCE_NIGHT = "#3f73d9";
+
+/** Calibrated renderer toneMappingExposure band `[1.15 .. 1.30]` for AgX / ACES Filmic. */
+export const EXPOSURE_MIN = 1.15;
+export const EXPOSURE_MAX = 1.30;
+
+/** Luminance-safe color grade boost bands (applied cleanly after tone mapping). */
+export const GRADE_SATURATION_BOOST_MIN = 0.20;
+export const GRADE_SATURATION_BOOST_MAX = 0.28;
+export const GRADE_CONTRAST_LIFT_MIN = 0.08;
+export const GRADE_CONTRAST_LIFT_MAX = 0.14;
+
 /** HDR-separated selective bloom bounds (`@react-three/postprocessing` / `postprocessing` mipmapBlur). */
 export const BLOOM_MIN_LUMINANCE_THRESHOLD = 1.08;
 export const BLOOM_MAX_LUMINANCE_THRESHOLD = 1.20;
@@ -68,14 +105,22 @@ export const BLOOM_MIN_INTENSITY = 0.24;
 export const BLOOM_MAX_INTENSITY = 0.48;
 export const BLOOM_MIN_RADIUS = 0.45;
 export const BLOOM_MAX_RADIUS = 0.60;
+
 /** Hard ceiling on transient fire/explosion/flash point lights so bright events preserve sky & figure separation. */
 export const MAX_ADDITIVE_EVENT_LIGHT_INTENSITY = 6.5;
 /** Hard ceiling on additive glow/flash sprite opacity so flashes never flood the viewport. */
 export const MAX_ADDITIVE_GLOW_OPACITY = 0.58;
 /** Maximum allowed fraction of frame pixels blown into mono-hue bloom/fog wash (20%). */
 export const MAX_BLOWN_FRAME_FRACTION = 0.20;
-/** Minimum cool complementary hemisphere fill retained inside smoky/glowing beats (strictly <= MAX_AMBIENT_INTENSITY). */
-export const MIN_COMPLEMENTARY_SHADOW_FILL = 0.12;
+/** Minimum cool complementary hemisphere fill retained inside smoky/glowing beats. */
+export const MIN_COMPLEMENTARY_SHADOW_FILL = HEMI_INTENSITY_MIN;
+
+/** Rich physical fire/flame color gradient stops (strictly bans pale cream-peach flame columns). */
+export const FIRE_GRADIENT_HEX = {
+  outer: "#ff5e00",
+  mid: "#ffaa00",
+  core: "#fff0a8",
+} as const;
 
 export type SkyGradientSpec = {
   /** 5 hex stops from horizon (0 deg) toward zenith (45+ deg). */
@@ -84,49 +129,52 @@ export type SkyGradientSpec = {
   elevationsDeg: [number, number, number, number, number];
   /** Subtle directional solar/lunar atmospheric scatter glow tint along the horizon. */
   scatterGlowColor: string;
-  /** Scattering lobe strength [0..0.45] (kept gentle so upper sky gradient stays clean). */
+  /** Scattering lobe strength [0..0.42] (kept clean so upper sky stays vividly saturated). */
   scatterGlowStrength: number;
 };
 
 export type MoodPreset = {
   id: MoodId;
   label: string;
-  /** Directional key light (sun or moon) relative to world or shot camera. */
+  /** Recommended default 5-slot multi-hue palette theme paired with this mood. */
+  recommendedPalette: PaletteThemeId;
+  /** Renderer exposure target in `[1.15 .. 1.30]` paired with AgX / ACES Filmic. */
+  toneMappingExposure: number;
+  /** Directional key light (sun or moon). */
   key: {
     color: string;
     intensity: number;
-    /** Azimuth in degrees (0 = ahead/backlight, +90 = right, 180 = behind camera). */
     azimuthDeg: number;
-    /** Elevation above horizon in degrees. */
     elevationDeg: number;
     shadowBias: number;
     shadowNormalBias: number;
     shadowMapSize: number;
   };
-  /** Complementary hemisphere ambient fill (kept cool/restrained so shadows stay grounded & crisp). */
+  /** Vivid cool complementary hemisphere fill (`0.85–1.25`) so shadows read luminous blue/violet. */
   hemi: {
     skyColor: string;
     groundColor: string;
     intensity: number;
   };
-  /** Dedicated opposing rim directional light to carve instant silhouette separation. */
+  /** Clean ambient lift (`0.20–0.32`) preventing muddy brown/black shadow crush. */
+  ambient: {
+    color: string;
+    intensity: number;
+  };
+  /** Dedicated opposing rim directional light carving crisp silhouette separation. */
   rim: {
     color: string;
     intensity: number;
     azimuthOffsetDeg: number;
     elevationDeg: number;
   };
-  /** Soft atmospheric perspective fog (`THREE.FogExp2`) blending far ridges into the horizon. */
+  /** Light, airy atmospheric perspective fog (`THREE.FogExp2`, NEVER beige/taupe/muddy brown). */
   fog: {
     color: string;
     density: number;
-    /** Distance (m) where background ink outlines begin fading into atmosphere. */
     inkFadeStart: number;
-    /** Distance (m) where background ink outlines finish fading out. */
     inkFadeEnd: number;
-    /** Strength [0..1] of fog-driven outline attenuation in `InkPass`. */
     inkFogSuppress: number;
-    /** Distance (m) where fine interior architectural creases fade out (kills pan shimmer). */
     creaseFadeStart: number;
     creaseFadeEnd: number;
   };
@@ -138,14 +186,16 @@ export type MoodPreset = {
     mid: string;
     shade: string;
   };
-  /** Default water palette for `createWaterMaterial`. */
+  /** Multi-hue shallow -> mid -> deep water palette synced with `materials/water.ts`. */
   water: {
-    deepColor: string;
     shallowColor: string;
+    midColor: string;
+    deepColor: string;
     specularTint: string;
+    foamColor: string;
     roughness: number;
   };
-  /** Suggested celestial disc configuration (null/hidden if obscured by cloud cover). */
+  /** Suggested celestial disc configuration. */
   celestial: {
     visible: boolean;
     kind: "sun" | "moon";
@@ -163,6 +213,12 @@ export type MoodPreset = {
     pointDistance: number;
     emissiveIntensity: number;
   };
+  /** Luminance-safe color grade boost applied cleanly after AgX / ACES tone mapping. */
+  colorGrade: {
+    saturationBoost: number;
+    contrastLift: number;
+    skinProtect: number;
+  };
   /** Split-toned display grade parameters (`GradeEffect`) synced with `templates/bridge/grade.ts`. */
   grade: GradeParams;
   gradeAmount: number;
@@ -176,474 +232,639 @@ export type MoodPreset = {
   antiBandingGrain: number;
 };
 
-export const MOODS: Record<MoodId, MoodPreset> = {
-  dawn: {
-    id: "dawn",
-    label: "Crisp Split-Toned Dawn",
+export const MOOD_PRESETS: Record<MoodId, MoodPreset> = {
+  daylight: {
+    id: "daylight",
+    label: "Crisp Vivid Daylight (Default)",
+    recommendedPalette: "crisp_daylight_vivid",
+    toneMappingExposure: 1.22,
     key: {
-      color: "#ffb182",
-      intensity: 2.70,
-      azimuthDeg: 34,
-      elevationDeg: 11,
-      shadowBias: -0.00035,
+      color: "#fff5df",
+      intensity: 3.40,
+      azimuthDeg: 58,
+      elevationDeg: 46,
+      shadowBias: -0.00025,
+      shadowNormalBias: 0.022,
+      shadowMapSize: 2048,
+    },
+    hemi: {
+      skyColor: COOL_HEMI_BOUNCE_DAY,
+      groundColor: "#4f6f9e",
+      intensity: 1.05,
+    },
+    ambient: {
+      color: "#8fc2ff",
+      intensity: 0.26,
+    },
+    rim: {
+      color: "#d4ecff",
+      intensity: 0.85,
+      azimuthOffsetDeg: -148,
+      elevationDeg: 32,
+    },
+    fog: {
+      color: "#b4e1ff",
+      density: 0.0016,
+      inkFadeStart: 30,
+      inkFadeEnd: 138,
+      inkFogSuppress: 0.72,
+      creaseFadeStart: 12,
+      creaseFadeEnd: 42,
+    },
+    sky: {
+      // Airy light-blue horizon -> vivid azure mid-sky -> saturated cerulean zenith
+      colors: ["#b8e5ff", "#78c6fa", "#3e97f0", "#2274e3", "#1252c4"],
+      elevationsDeg: [0, 5, 14, 28, 52],
+      scatterGlowColor: "#fff4d6",
+      scatterGlowStrength: 0.16,
+    },
+    cloud: {
+      lit: "#ffffff",
+      mid: "#d6ebff",
+      shade: "#79a4db",
+    },
+    water: {
+      shallowColor: "#32d4db",
+      midColor: "#198bd4",
+      deepColor: "#12479c",
+      specularTint: "#fff6de",
+      foamColor: "#e6fcff",
+      roughness: 0.14,
+    },
+    celestial: {
+      visible: false,
+      kind: "sun",
+      coreColor: "#fff6dc",
+      haloColor: "#ffe5a8",
+      haloOpacity: 0.30,
+      emissiveBoost: 1.45,
+    },
+    fxAmbientTint: "#bfd4eb",
+    practical: {
+      color: "#ffae38",
+      pointIntensity: 2.2,
+      pointDistance: 8,
+      emissiveIntensity: 1.30,
+    },
+    colorGrade: {
+      saturationBoost: 0.24,
+      contrastLift: 0.10,
+      skinProtect: 0.45,
+    },
+    grade: GRADES.daylight,
+    gradeAmount: GRADE_STRENGTH.daylight,
+    bloom: {
+      intensity: 0.28,
+      luminanceThreshold: 1.18,
+      luminanceSmoothing: BLOOM_LUMINANCE_SMOOTHING,
+      radius: 0.48,
+    },
+    antiBandingGrain: 0.0055,
+  },
+
+  bright_coastal: {
+    id: "bright_coastal",
+    label: "Bright Coastal Turquoise & Sun",
+    recommendedPalette: "vibrant_coastal_tropical",
+    toneMappingExposure: 1.26,
+    key: {
+      color: "#fff8e6",
+      intensity: 3.65,
+      azimuthDeg: 52,
+      elevationDeg: 50,
+      shadowBias: -0.00025,
+      shadowNormalBias: 0.022,
+      shadowMapSize: 2048,
+    },
+    hemi: {
+      skyColor: COOL_HEMI_BOUNCE_DAY,
+      groundColor: "#3ea6c4",
+      intensity: 1.18,
+    },
+    ambient: {
+      color: "#8cd8ff",
+      intensity: 0.29,
+    },
+    rim: {
+      color: "#c7f5ff",
+      intensity: 0.92,
+      azimuthOffsetDeg: -145,
+      elevationDeg: 34,
+    },
+    fog: {
+      color: "#b0f0ff",
+      density: 0.0014,
+      inkFadeStart: 32,
+      inkFadeEnd: 145,
+      inkFogSuppress: 0.70,
+      creaseFadeStart: 12,
+      creaseFadeEnd: 44,
+    },
+    sky: {
+      colors: ["#a8f3ff", "#5fd6fa", "#29a4f0", "#147be0", "#0c56bf"],
+      elevationsDeg: [0, 5, 14, 28, 52],
+      scatterGlowColor: "#fff8d4",
+      scatterGlowStrength: 0.18,
+    },
+    cloud: {
+      lit: "#ffffff",
+      mid: "#d4f2ff",
+      shade: "#6ea8db",
+    },
+    water: {
+      shallowColor: "#2ef0df",
+      midColor: "#0ea8db",
+      deepColor: "#0f4da8",
+      specularTint: "#fff8df",
+      foamColor: "#ebffff",
+      roughness: 0.12,
+    },
+    celestial: {
+      visible: true,
+      kind: "sun",
+      coreColor: "#fff8dd",
+      haloColor: "#ffe49e",
+      haloOpacity: 0.34,
+      emissiveBoost: 1.50,
+    },
+    fxAmbientTint: "#bce0f0",
+    practical: {
+      color: "#ff9e2b",
+      pointIntensity: 2.4,
+      pointDistance: 9,
+      emissiveIntensity: 1.32,
+    },
+    colorGrade: {
+      saturationBoost: 0.26,
+      contrastLift: 0.11,
+      skinProtect: 0.45,
+    },
+    grade: GRADES.bright_coastal,
+    gradeAmount: GRADE_STRENGTH.bright_coastal,
+    bloom: {
+      intensity: 0.30,
+      luminanceThreshold: 1.16,
+      luminanceSmoothing: BLOOM_LUMINANCE_SMOOTHING,
+      radius: 0.50,
+    },
+    antiBandingGrain: 0.0055,
+  },
+
+  golden_hour: {
+    id: "golden_hour",
+    label: "Luminous Golden Hour vs Royal Cobalt",
+    recommendedPalette: "pastel_warm_cool",
+    toneMappingExposure: 1.22,
+    key: {
+      color: "#ffc059",
+      intensity: 3.30,
+      azimuthDeg: 32,
+      elevationDeg: 16,
+      shadowBias: -0.00032,
       shadowNormalBias: 0.024,
       shadowMapSize: 2048,
     },
     hemi: {
-      // Cool steel-blue sky & deep slate shadow fill (<= 0.18 ambient ceiling) opposing warm dawn key
-      skyColor: "#6d8ec7",
-      groundColor: "#28334a",
-      intensity: 0.16,
+      skyColor: COOL_HEMI_BOUNCE_DAY,
+      groundColor: "#3d5996",
+      intensity: 0.96,
+    },
+    ambient: {
+      color: "#7faeff",
+      intensity: 0.24,
     },
     rim: {
-      color: "#ffd3a6",
-      intensity: 1.05,
+      color: "#ffd98a",
+      intensity: 1.15,
+      azimuthOffsetDeg: -162,
+      elevationDeg: 18,
+    },
+    fog: {
+      // Airy blue-lavender horizon mist (never muddy beige or brown!)
+      color: "#9bc2f2",
+      density: 0.0019,
+      inkFadeStart: 28,
+      inkFadeEnd: 128,
+      inkFogSuppress: 0.74,
+      creaseFadeStart: 11,
+      creaseFadeEnd: 38,
+    },
+    sky: {
+      // Luminous amber-gold low horizon transitioning cleanly into royal-blue / cobalt zenith
+      colors: ["#ffd180", "#f7a872", "#8ba2e3", "#3868cf", "#1b44ad"],
+      elevationsDeg: [0, 5, 13, 26, 48],
+      scatterGlowColor: "#ffd073",
+      scatterGlowStrength: 0.30,
+    },
+    cloud: {
+      lit: "#ffe2a6",
+      mid: "#b3b8eb",
+      shade: "#4668ba",
+    },
+    water: {
+      shallowColor: "#36c9cf",
+      midColor: "#247bc9",
+      deepColor: "#174199",
+      specularTint: "#ffd982",
+      foamColor: "#eefaff",
+      roughness: 0.13,
+    },
+    celestial: {
+      visible: true,
+      kind: "sun",
+      coreColor: "#ffe8ad",
+      haloColor: "#ffaa44",
+      haloOpacity: 0.46,
+      emissiveBoost: 1.58,
+    },
+    fxAmbientTint: "#9eb4db",
+    practical: {
+      color: "#ff9b2e",
+      pointIntensity: 3.8,
+      pointDistance: 11,
+      emissiveIntensity: 1.50,
+    },
+    colorGrade: {
+      saturationBoost: 0.25,
+      contrastLift: 0.11,
+      skinProtect: 0.50,
+    },
+    grade: GRADES.golden_hour,
+    gradeAmount: GRADE_STRENGTH.golden_hour,
+    bloom: {
+      intensity: 0.38,
+      luminanceThreshold: 1.12,
+      luminanceSmoothing: BLOOM_LUMINANCE_SMOOTHING,
+      radius: 0.52,
+    },
+    antiBandingGrain: 0.0062,
+  },
+
+  sunset: {
+    id: "sunset",
+    label: "Vivid Coral-Magenta Sunset vs Indigo Zenith",
+    recommendedPalette: "pastel_warm_cool",
+    toneMappingExposure: 1.18,
+    key: {
+      color: "#ff8647",
+      intensity: 2.95,
+      azimuthDeg: 18,
+      elevationDeg: 9,
+      shadowBias: -0.00038,
+      shadowNormalBias: 0.026,
+      shadowMapSize: 2048,
+    },
+    hemi: {
+      skyColor: COOL_HEMI_BOUNCE_DAY,
+      groundColor: "#3e3e82",
+      intensity: 0.90,
+    },
+    ambient: {
+      color: "#738fff",
+      intensity: 0.22,
+    },
+    rim: {
+      color: "#ffb469",
+      intensity: 1.25,
+      azimuthOffsetDeg: -168,
+      elevationDeg: 14,
+    },
+    fog: {
+      // Luminous lavender-indigo atmospheric mist (never murky brown/taupe)
+      color: "#746ec2",
+      density: 0.0023,
+      inkFadeStart: 24,
+      inkFadeEnd: 110,
+      inkFogSuppress: 0.78,
+      creaseFadeStart: 10,
+      creaseFadeEnd: 35,
+    },
+    sky: {
+      // Vivid coral-orange -> glowing magenta-rose -> deep indigo-violet zenith
+      colors: ["#ff774a", "#f05486", "#9a50bd", "#463ea8", "#1e226e"],
+      elevationsDeg: [0, 4, 12, 24, 46],
+      scatterGlowColor: "#ff9952",
+      scatterGlowStrength: 0.34,
+    },
+    cloud: {
+      lit: "#ffa870",
+      mid: "#d46ba8",
+      shade: "#3c4396",
+    },
+    water: {
+      shallowColor: "#32a8c9",
+      midColor: "#265cb8",
+      deepColor: "#172d7a",
+      specularTint: "#ff9d59",
+      foamColor: "#e6f2ff",
+      roughness: 0.13,
+    },
+    celestial: {
+      visible: true,
+      kind: "sun",
+      coreColor: "#ffc478",
+      haloColor: "#ff6642",
+      haloOpacity: 0.50,
+      emissiveBoost: 1.62,
+    },
+    fxAmbientTint: "#7f7eb8",
+    practical: {
+      color: "#ff9429",
+      pointIntensity: 4.8,
+      pointDistance: 12,
+      emissiveIntensity: 1.56,
+    },
+    colorGrade: {
+      saturationBoost: 0.26,
+      contrastLift: 0.12,
+      skinProtect: 0.50,
+    },
+    grade: GRADES.sunset,
+    gradeAmount: GRADE_STRENGTH.sunset,
+    bloom: {
+      intensity: 0.42,
+      luminanceThreshold: 1.10,
+      luminanceSmoothing: BLOOM_LUMINANCE_SMOOTHING,
+      radius: 0.54,
+    },
+    antiBandingGrain: 0.0068,
+  },
+
+  overcast: {
+    id: "overcast",
+    label: "Crisp Azure-Silver Overcast",
+    recommendedPalette: "crisp_daylight_vivid",
+    toneMappingExposure: 1.20,
+    key: {
+      color: "#f2f8ff",
+      intensity: 2.45,
+      azimuthDeg: 50,
+      elevationDeg: 38,
+      shadowBias: -0.00028,
+      shadowNormalBias: 0.024,
+      shadowMapSize: 2048,
+    },
+    hemi: {
+      skyColor: COOL_HEMI_BOUNCE_DAY,
+      groundColor: "#4b698a",
+      intensity: 1.12,
+    },
+    ambient: {
+      color: "#94c4f0",
+      intensity: 0.30,
+    },
+    rim: {
+      color: "#e0f2ff",
+      intensity: 0.88,
+      azimuthOffsetDeg: -155,
+      elevationDeg: 28,
+    },
+    fog: {
+      color: "#b8daf2",
+      density: 0.0023,
+      inkFadeStart: 26,
+      inkFadeEnd: 116,
+      inkFogSuppress: 0.78,
+      creaseFadeStart: 11,
+      creaseFadeEnd: 36,
+    },
+    sky: {
+      colors: ["#c8e4fa", "#9ec9ed", "#72abde", "#4d88c7", "#2e64a8"],
+      elevationsDeg: [0, 5, 14, 28, 52],
+      scatterGlowColor: "#e6f3ff",
+      scatterGlowStrength: 0.14,
+    },
+    cloud: {
+      lit: "#eef7ff",
+      mid: "#b3d1eb",
+      shade: "#638ab8",
+    },
+    water: {
+      shallowColor: "#33b8c9",
+      midColor: "#1f7cb0",
+      deepColor: "#15467d",
+      specularTint: "#e2f2ff",
+      foamColor: "#eef9ff",
+      roughness: 0.18,
+    },
+    celestial: {
+      visible: false,
+      kind: "sun",
+      coreColor: "#edf5fc",
+      haloColor: "#c8e0f5",
+      haloOpacity: 0.20,
+      emissiveBoost: 1.18,
+    },
+    fxAmbientTint: "#9ebcd6",
+    practical: {
+      color: "#ffaa3b",
+      pointIntensity: 3.6,
+      pointDistance: 10,
+      emissiveIntensity: 1.45,
+    },
+    colorGrade: {
+      saturationBoost: 0.22,
+      contrastLift: 0.10,
+      skinProtect: 0.45,
+    },
+    grade: GRADES.overcast,
+    gradeAmount: GRADE_STRENGTH.overcast,
+    bloom: {
+      intensity: 0.26,
+      luminanceThreshold: 1.16,
+      luminanceSmoothing: BLOOM_LUMINANCE_SMOOTHING,
+      radius: 0.48,
+    },
+    antiBandingGrain: 0.0062,
+  },
+
+  night: {
+    id: "night",
+    label: "Electric Cobalt Night vs Vivid Amber Gold",
+    recommendedPalette: "electric_night_contrast",
+    toneMappingExposure: 1.16,
+    key: {
+      color: "#a8d2ff",
+      intensity: 2.25,
+      azimuthDeg: 24,
+      elevationDeg: 34,
+      shadowBias: -0.00032,
+      shadowNormalBias: 0.024,
+      shadowMapSize: 2048,
+    },
+    hemi: {
+      skyColor: COOL_HEMI_BOUNCE_NIGHT,
+      groundColor: "#1a2f66",
+      intensity: 0.88,
+    },
+    ambient: {
+      color: "#3f73d9",
+      intensity: 0.21,
+    },
+    rim: {
+      color: "#c7e4ff",
+      intensity: 1.38,
+      azimuthOffsetDeg: -162,
+      elevationDeg: 38,
+    },
+    fog: {
+      // Electric cobalt-indigo distance mist (never muddy black/grey)
+      color: "#1c387a",
+      density: 0.0031,
+      inkFadeStart: 20,
+      inkFadeEnd: 92,
+      inkFogSuppress: 0.86,
+      creaseFadeStart: 9,
+      creaseFadeEnd: 30,
+    },
+    sky: {
+      colors: ["#2d58b5", "#1f4294", "#153078", "#0e225c", "#081540"],
+      elevationsDeg: [0, 5, 14, 27, 52],
+      scatterGlowColor: "#78adff",
+      scatterGlowStrength: 0.22,
+    },
+    cloud: {
+      lit: "#6f9ce6",
+      mid: "#385ba6",
+      shade: "#182d69",
+    },
+    water: {
+      shallowColor: "#2486b8",
+      midColor: "#17549e",
+      deepColor: "#0c2866",
+      specularTint: "#b0d4ff",
+      foamColor: "#a8d8ff",
+      roughness: 0.13,
+    },
+    celestial: {
+      visible: true,
+      kind: "moon",
+      coreColor: "#e6f0ff",
+      haloColor: "#70a4ff",
+      haloOpacity: 0.44,
+      emissiveBoost: 1.48,
+    },
+    fxAmbientTint: "#4a6ca8",
+    practical: {
+      color: "#ffa024",
+      pointIntensity: 5.8,
+      pointDistance: 13,
+      emissiveIntensity: 1.62,
+    },
+    colorGrade: {
+      saturationBoost: 0.24,
+      contrastLift: 0.12,
+      skinProtect: 0.40,
+    },
+    grade: GRADES.night,
+    gradeAmount: GRADE_STRENGTH.night,
+    bloom: {
+      intensity: 0.44,
+      luminanceThreshold: 1.08,
+      luminanceSmoothing: BLOOM_LUMINANCE_SMOOTHING,
+      radius: 0.56,
+    },
+    antiBandingGrain: 0.0072,
+  },
+
+  dawn: {
+    id: "dawn",
+    label: "Luminous Rose-Gold Dawn vs Cerulean Sky",
+    recommendedPalette: "pastel_warm_cool",
+    toneMappingExposure: 1.20,
+    key: {
+      color: "#ffb884",
+      intensity: 3.05,
+      azimuthDeg: 34,
+      elevationDeg: 13,
+      shadowBias: -0.00032,
+      shadowNormalBias: 0.024,
+      shadowMapSize: 2048,
+    },
+    hemi: {
+      skyColor: COOL_HEMI_BOUNCE_DAY,
+      groundColor: "#3f5b94",
+      intensity: 0.94,
+    },
+    ambient: {
+      color: "#80b2ff",
+      intensity: 0.23,
+    },
+    rim: {
+      color: "#ffd9ad",
+      intensity: 1.08,
       azimuthOffsetDeg: -160,
       elevationDeg: 18,
     },
     fog: {
-      color: "#b79eb5",
-      density: 0.0028,
-      inkFadeStart: 24,
-      inkFadeEnd: 118,
-      inkFogSuppress: 0.80,
+      color: "#a8c7f2",
+      density: 0.0020,
+      inkFadeStart: 26,
+      inkFadeEnd: 122,
+      inkFogSuppress: 0.76,
       creaseFadeStart: 10,
       creaseFadeEnd: 36,
     },
     sky: {
-      colors: ["#f0b088", "#d6929b", "#8a78a8", "#48598f", "#1e2e5c"],
+      colors: ["#ffbe94", "#f099b8", "#8e96e0", "#4270cf", "#1e44a3"],
       elevationsDeg: [0, 5, 13, 25, 48],
-      scatterGlowColor: "#ffc794",
-      scatterGlowStrength: 0.30,
+      scatterGlowColor: "#ffd099",
+      scatterGlowStrength: 0.28,
     },
     cloud: {
-      lit: "#ffd3b2",
-      mid: "#b38ca8",
-      shade: "#4a547d",
+      lit: "#ffe0c2",
+      mid: "#b8a8e3",
+      shade: "#4e6cb8",
     },
     water: {
-      deepColor: "#122447",
-      shallowColor: "#264672",
-      specularTint: "#ffcba0",
+      shallowColor: "#3ac4d1",
+      midColor: "#247bc9",
+      deepColor: "#174299",
+      specularTint: "#ffd5a6",
+      foamColor: "#eefaff",
       roughness: 0.14,
     },
     celestial: {
       visible: true,
       kind: "sun",
-      coreColor: "#ffe1bd",
-      haloColor: "#ff9d6e",
-      haloOpacity: 0.48,
-      emissiveBoost: 1.55,
+      coreColor: "#ffe8c4",
+      haloColor: "#ffa266",
+      haloOpacity: 0.44,
+      emissiveBoost: 1.54,
     },
-    fxAmbientTint: "#9896b0",
+    fxAmbientTint: "#9eb4db",
     practical: {
-      color: "#ffa046",
-      pointIntensity: 3.8,
+      color: "#ff9e36",
+      pointIntensity: 3.6,
       pointDistance: 11,
       emissiveIntensity: 1.48,
+    },
+    colorGrade: {
+      saturationBoost: 0.24,
+      contrastLift: 0.10,
+      skinProtect: 0.50,
     },
     grade: GRADES.dawn,
     gradeAmount: GRADE_STRENGTH.dawn,
     bloom: {
       intensity: 0.36,
       luminanceThreshold: 1.12,
-      luminanceSmoothing: 0.08,
+      luminanceSmoothing: BLOOM_LUMINANCE_SMOOTHING,
       radius: 0.52,
     },
-    antiBandingGrain: 0.007,
-  },
-
-  daylight: {
-    id: "daylight",
-    label: "High-Contrast Daylight",
-    key: {
-      // Warm sunlit key (2.0-3.1) paired with crisp cool azure hemisphere fill (<= 0.18)
-      color: "#fff0d6",
-      intensity: 3.05,
-      azimuthDeg: 62,
-      elevationDeg: 44,
-      shadowBias: -0.00025,
-      shadowNormalBias: 0.02,
-      shadowMapSize: 2048,
-    },
-    hemi: {
-      skyColor: "#7db6f2",
-      groundColor: "#465162",
-      intensity: 0.18,
-    },
-    rim: {
-      color: "#cfe7ff",
-      intensity: 0.72,
-      azimuthOffsetDeg: -148,
-      elevationDeg: 32,
-    },
-    fog: {
-      color: "#a8c7e8",
-      density: 0.0022,
-      inkFadeStart: 28,
-      inkFadeEnd: 130,
-      inkFogSuppress: 0.74,
-      creaseFadeStart: 12,
-      creaseFadeEnd: 40,
-    },
-    sky: {
-      colors: ["#b8d6f4", "#8dbce8", "#5695db", "#3170c4", "#1b4b9e"],
-      elevationsDeg: [0, 5, 13, 25, 50],
-      scatterGlowColor: "#fff4d8",
-      scatterGlowStrength: 0.16,
-    },
-    cloud: {
-      lit: "#fffaf0",
-      mid: "#cedef0",
-      shade: "#7c94b8",
-    },
-    water: {
-      deepColor: "#0e355e",
-      shallowColor: "#1d6f96",
-      specularTint: "#fff4dc",
-      roughness: 0.15,
-    },
-    celestial: {
-      visible: false,
-      kind: "sun",
-      coreColor: "#fff4d8",
-      haloColor: "#ffe4b5",
-      haloOpacity: 0.32,
-      emissiveBoost: 1.45,
-    },
-    fxAmbientTint: "#c4c6cc",
-    practical: {
-      color: "#ffba6b",
-      pointIntensity: 2.0,
-      pointDistance: 8,
-      emissiveIntensity: 1.25,
-    },
-    grade: GRADES.daylight,
-    gradeAmount: GRADE_STRENGTH.daylight,
-    bloom: {
-      intensity: 0.26,
-      luminanceThreshold: 1.18,
-      luminanceSmoothing: 0.08,
-      radius: 0.46,
-    },
-    antiBandingGrain: 0.006,
-  },
-
-  overcast: {
-    id: "overcast",
-    label: "Crisp Slate Overcast",
-    key: {
-      // Cool-bright sky break with deliberate directional modeling (never flat murky grey)
-      color: "#edf4fc",
-      intensity: 2.20,
-      azimuthDeg: 50,
-      elevationDeg: 36,
-      shadowBias: -0.0003,
-      shadowNormalBias: 0.024,
-      shadowMapSize: 2048,
-    },
-    hemi: {
-      // Cool slate-blue sky overhead contrasted against subtle warm-earth bounce below (<= 0.18)
-      skyColor: "#89a6c4",
-      groundColor: "#4a433b",
-      intensity: 0.18,
-    },
-    rim: {
-      color: "#dcedfa",
-      intensity: 0.85,
-      azimuthOffsetDeg: -155,
-      elevationDeg: 28,
-    },
-    fog: {
-      color: "#98afc4",
-      density: 0.0038,
-      inkFadeStart: 22,
-      inkFadeEnd: 102,
-      inkFogSuppress: 0.84,
-      creaseFadeStart: 10,
-      creaseFadeEnd: 34,
-    },
-    sky: {
-      colors: ["#a7bccf", "#8ea7bf", "#6f8ca8", "#516e8c", "#354d69"],
-      elevationsDeg: [0, 5, 14, 28, 52],
-      scatterGlowColor: "#d9e6f2",
-      scatterGlowStrength: 0.14,
-    },
-    cloud: {
-      lit: "#d8e3ed",
-      mid: "#9db0c4",
-      shade: "#596e85",
-    },
-    water: {
-      deepColor: "#132c3f",
-      shallowColor: "#284c63",
-      specularTint: "#d5e5f2",
-      roughness: 0.20,
-    },
-    celestial: {
-      visible: false,
-      kind: "sun",
-      coreColor: "#e8eef5",
-      haloColor: "#c5d3df",
-      haloOpacity: 0.20,
-      emissiveBoost: 1.15,
-    },
-    fxAmbientTint: "#97a6b5",
-    practical: {
-      // Warm amber practical lights pop dramatically against the cool slate overcast fill
-      color: "#ffad52",
-      pointIntensity: 3.6,
-      pointDistance: 10,
-      emissiveIntensity: 1.45,
-    },
-    grade: GRADES.overcast,
-    gradeAmount: GRADE_STRENGTH.overcast,
-    bloom: {
-      intensity: 0.28,
-      luminanceThreshold: 1.16,
-      luminanceSmoothing: 0.08,
-      radius: 0.48,
-    },
-    antiBandingGrain: 0.0072,
-  },
-
-  golden_hour: {
-    id: "golden_hour",
-    label: "Split-Toned Golden Hour",
-    key: {
-      // Rich warm golden key (<= 3.1) vs decisive cool slate-indigo hemisphere fill (<= 0.18)
-      color: "#ffb459",
-      intensity: 3.10,
-      azimuthDeg: 28,
-      elevationDeg: 14,
-      shadowBias: -0.00038,
-      shadowNormalBias: 0.024,
-      shadowMapSize: 2048,
-    },
-    hemi: {
-      skyColor: "#6d84b8",
-      groundColor: "#293247",
-      intensity: 0.16,
-    },
-    rim: {
-      color: "#ffd48e",
-      intensity: 1.15,
-      azimuthOffsetDeg: -164,
-      elevationDeg: 17,
-    },
-    fog: {
-      color: "#c79b8e",
-      density: 0.0029,
-      inkFadeStart: 24,
-      inkFadeEnd: 116,
-      inkFogSuppress: 0.78,
-      creaseFadeStart: 10,
-      creaseFadeEnd: 36,
-    },
-    sky: {
-      // Radiant apricot horizon rising cleanly into clear cobalt-violet upper sky
-      colors: ["#f7b874", "#e69672", "#b37c94", "#64699c", "#2d4278"],
-      elevationsDeg: [0, 5, 13, 25, 48],
-      scatterGlowColor: "#ffc97d",
-      scatterGlowStrength: 0.34,
-    },
-    cloud: {
-      lit: "#ffd69e",
-      mid: "#d18f8e",
-      shade: "#53608c",
-    },
-    water: {
-      deepColor: "#12264f",
-      shallowColor: "#254575",
-      specularTint: "#ffd596",
-      roughness: 0.13,
-    },
-    celestial: {
-      visible: true,
-      kind: "sun",
-      coreColor: "#ffe1ad",
-      haloColor: "#ffa552",
-      haloOpacity: 0.50,
-      emissiveBoost: 1.62,
-    },
-    fxAmbientTint: "#b29c9b",
-    practical: {
-      color: "#ff9b3d",
-      pointIntensity: 3.8,
-      pointDistance: 11,
-      emissiveIntensity: 1.50,
-    },
-    grade: GRADES.golden_hour,
-    gradeAmount: GRADE_STRENGTH.golden_hour,
-    bloom: {
-      intensity: 0.40,
-      luminanceThreshold: 1.10,
-      luminanceSmoothing: 0.08,
-      radius: 0.54,
-    },
-    antiBandingGrain: 0.007,
-  },
-
-  sunset: {
-    id: "sunset",
-    label: "High-Contrast Sunset Dusk",
-    key: {
-      color: "#ff8042",
-      intensity: 2.85,
-      azimuthDeg: 14,
-      elevationDeg: 7,
-      shadowBias: -0.00045,
-      shadowNormalBias: 0.028,
-      shadowMapSize: 2048,
-    },
-    hemi: {
-      // Cool twilight cobalt fill (<= 0.18) keeps shadow pockets deep & complementary to fiery highlights
-      skyColor: "#586ea6",
-      groundColor: "#1f243d",
-      intensity: 0.14,
-    },
-    rim: {
-      color: "#ffac66",
-      intensity: 1.25,
-      azimuthOffsetDeg: -170,
-      elevationDeg: 13,
-    },
-    fog: {
-      color: "#8c6178",
-      density: 0.0036,
-      inkFadeStart: 20,
-      inkFadeEnd: 98,
-      inkFogSuppress: 0.84,
-      creaseFadeStart: 9,
-      creaseFadeEnd: 32,
-    },
-    sky: {
-      colors: ["#ed8252", "#c85d66", "#834c78", "#413c73", "#161f47"],
-      elevationsDeg: [0, 4, 11, 22, 45],
-      scatterGlowColor: "#ff9d5c",
-      scatterGlowStrength: 0.36,
-    },
-    cloud: {
-      lit: "#ffa46b",
-      mid: "#a65978",
-      shade: "#343666",
-    },
-    water: {
-      deepColor: "#0e1938",
-      shallowColor: "#232e59",
-      specularTint: "#ffa062",
-      roughness: 0.13,
-    },
-    celestial: {
-      visible: true,
-      kind: "sun",
-      coreColor: "#ffb978",
-      haloColor: "#f0683e",
-      haloOpacity: 0.54,
-      emissiveBoost: 1.65,
-    },
-    fxAmbientTint: "#8c6f82",
-    practical: {
-      color: "#ff9838",
-      pointIntensity: 4.8,
-      pointDistance: 12,
-      emissiveIntensity: 1.58,
-    },
-    grade: GRADES.sunset,
-    gradeAmount: GRADE_STRENGTH.sunset,
-    bloom: {
-      intensity: 0.44,
-      luminanceThreshold: 1.08,
-      luminanceSmoothing: 0.08,
-      radius: 0.56,
-    },
-    antiBandingGrain: 0.0078,
-  },
-
-  night: {
-    id: "night",
-    label: "Deep Moonlit Night",
-    key: {
-      color: "#9ec2ff",
-      intensity: 2.00,
-      azimuthDeg: 22,
-      elevationDeg: 34,
-      shadowBias: -0.00035,
-      shadowNormalBias: 0.024,
-      shadowMapSize: 2048,
-    },
-    hemi: {
-      // Deep midnight indigo fill (<= 0.18) so cool moonlight rim & warm amber practical pools carve dramatic relief
-      skyColor: "#1e3261",
-      groundColor: "#090d1a",
-      intensity: 0.10,
-    },
-    rim: {
-      color: "#c4dfff",
-      intensity: 1.45,
-      azimuthOffsetDeg: -162,
-      elevationDeg: 38,
-    },
-    fog: {
-      color: "#111e3d",
-      density: 0.0052,
-      inkFadeStart: 16,
-      inkFadeEnd: 78,
-      inkFogSuppress: 0.92,
-      creaseFadeStart: 8,
-      creaseFadeEnd: 28,
-    },
-    sky: {
-      colors: ["#1d315e", "#15254a", "#0e1938", "#081026", "#040814"],
-      elevationsDeg: [0, 5, 14, 27, 52],
-      scatterGlowColor: "#7ea6eb",
-      scatterGlowStrength: 0.20,
-    },
-    cloud: {
-      lit: "#607db5",
-      mid: "#2b3e6b",
-      shade: "#101a33",
-    },
-    water: {
-      deepColor: "#050b1c",
-      shallowColor: "#0c1b3b",
-      specularTint: "#a3c6ff",
-      roughness: 0.13,
-    },
-    celestial: {
-      visible: true,
-      kind: "moon",
-      coreColor: "#dce8fc",
-      haloColor: "#759ee3",
-      haloOpacity: 0.46,
-      emissiveBoost: 1.48,
-    },
-    fxAmbientTint: "#3c5078",
-    practical: {
-      // Warm amber-orange fire/lamp pools contrast crisply against cool cobalt moonlight
-      color: "#ff9a38",
-      pointIntensity: 5.8,
-      pointDistance: 13,
-      emissiveIntensity: 1.62,
-    },
-    grade: GRADES.night,
-    gradeAmount: GRADE_STRENGTH.night,
-    bloom: {
-      intensity: 0.46,
-      luminanceThreshold: 1.08,
-      luminanceSmoothing: 0.08,
-      radius: 0.58,
-    },
-    antiBandingGrain: 0.0082,
+    antiBandingGrain: 0.0062,
   },
 };
 
-export function getMoodPreset(mood: MoodLike): MoodPreset {
-  return MOODS[normalizeMoodId(mood)];
+/** Backward-compatible alias for `MOOD_PRESETS`. */
+export const MOODS: Record<MoodId, MoodPreset> = MOOD_PRESETS;
+
+export function getMoodPreset(mood: MoodLike = DEFAULT_MOOD): MoodPreset {
+  return MOOD_PRESETS[normalizeMoodId(mood)] ?? MOOD_PRESETS[DEFAULT_MOOD];
 }
 
 // ============================================================================
-// SKY DOME & DIRECTION HELPERS
+// SKY DOME, DIRECTION & PROCEDURAL PMREM SKY-DOME IBL (`createProceduralSkyEnvMap`)
 // ============================================================================
 
 /** Computes a unit direction vector from azimuth/elevation relative to a forward XZ vector. */
@@ -678,9 +899,9 @@ export type MoodSkyDome = {
 /**
  * Builds a 5-stop zenith-to-horizon gradient sky dome with soft directional solar/lunar
  * horizon scattering. Tagged on `NOINK_LAYER` (`userData.noInk = true`) and `fog: false`
- * so the clean multi-stop sky stays richly visible above midground silhouettes.
+ * so the clean vivid multi-stop sky stays richly visible above midground silhouettes.
  */
-export function createMoodSkyDome(mood: MoodLike, radius = 950): MoodSkyDome {
+export function createMoodSkyDome(mood: MoodLike = DEFAULT_MOOD, radius = 950): MoodSkyDome {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       c0: { value: new THREE.Color() },
@@ -711,12 +932,11 @@ export function createMoodSkyDome(mood: MoodLike, radius = 950): MoodSkyDome {
         vec3 dir = normalize(vDir);
         float el = asin(clamp(dir.y, -1.0, 1.0));
         float below = smoothstep(-0.22, 0.0, el);
-        vec3 col = mix(c0 * 0.55, c0, below);
+        vec3 col = mix(c0 * 0.62, c0, below);
         col = mix(col, c1, smoothstep(0.0, elev.x, el));
         col = mix(col, c2, smoothstep(elev.x, elev.y, el));
         col = mix(col, c3, smoothstep(elev.y, elev.z, el));
         col = mix(col, c4, smoothstep(elev.z, elev.w, el));
-        // Soft directional horizon atmospheric scattering (never washes out the upper zenith)
         float mu = max(0.0, dot(dir, normalize(sunDir)));
         float horizonBand = exp(-max(0.0, el) * 4.2) * smoothstep(-0.1, 0.04, el);
         float scatter = (pow(mu, 6.0) * 0.65 + pow(mu, 22.0) * 0.35) * (0.35 + 0.65 * horizonBand);
@@ -758,23 +978,108 @@ export function createMoodSkyDome(mood: MoodLike, radius = 950): MoodSkyDome {
   return { mesh, material, setMood, setSunDirection };
 }
 
+export type ProceduralSkyEnvHandle = {
+  /** Pre-filtered PMREM `envMap` ready to assign to `scene.environment`. */
+  envMap: THREE.Texture;
+  renderTarget: THREE.WebGLRenderTarget;
+  moodId: MoodId;
+  dispose: () => void;
+};
+
+/**
+ * Generates a lightweight offline procedural sky-dome IBL `envMap` via Three.js `PMREMGenerator`
+ * matching the selected mood's bright zenith, horizon, cool ground bounce, and soft solar/lunar lobe.
+ * Requires ZERO external `.hdr`/`.exr` assets and keeps metallic trim, water, and beveled stone lively.
+ */
+export function createProceduralSkyEnvMap(
+  renderer: THREE.WebGLRenderer,
+  mood: MoodLike = DEFAULT_MOOD,
+  opts: { sigma?: number; iblGain?: number } = {},
+): ProceduralSkyEnvHandle {
+  const preset = getMoodPreset(mood);
+  const sigma = THREE.MathUtils.clamp(opts.sigma ?? 0.04, 0.0, 0.15);
+  const gain = THREE.MathUtils.clamp(opts.iblGain ?? 1.05, 0.4, 2.0);
+
+  const envScene = new THREE.Scene();
+  const sunDir = lightDirectionFromAngles(preset.key.azimuthDeg, preset.key.elevationDeg);
+
+  const envMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uZenith: { value: new THREE.Color(preset.sky.colors[4]).multiplyScalar(gain) },
+      uMidSky: { value: new THREE.Color(preset.sky.colors[2]).multiplyScalar(gain) },
+      uHorizon: { value: new THREE.Color(preset.sky.colors[0]).multiplyScalar(gain) },
+      uGround: { value: new THREE.Color(preset.hemi.groundColor).multiplyScalar(gain * 0.95) },
+      uKeyCol: { value: new THREE.Color(preset.key.color).multiplyScalar(gain * 1.4) },
+      uSunDir: { value: sunDir },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uZenith;
+      uniform vec3 uMidSky;
+      uniform vec3 uHorizon;
+      uniform vec3 uGround;
+      uniform vec3 uKeyCol;
+      uniform vec3 uSunDir;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float y = d.y;
+        vec3 col;
+        if (y >= 0.0) {
+          col = mix(uHorizon, uMidSky, smoothstep(0.0, 0.35, y));
+          col = mix(col, uZenith, smoothstep(0.32, 0.90, y));
+        } else {
+          col = mix(uHorizon * 0.72, uGround, smoothstep(0.0, -0.45, y));
+        }
+        float sunLobe = pow(max(0.0, dot(d, normalize(uSunDir))), 18.0);
+        col += uKeyCol * sunLobe * 0.85;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+    side: THREE.BackSide,
+    depthWrite: false,
+  });
+
+  const envGeo = new THREE.SphereGeometry(20, 32, 16);
+  const envSphere = new THREE.Mesh(envGeo, envMat);
+  envScene.add(envSphere);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const renderTarget = pmrem.fromScene(envScene, sigma);
+  pmrem.dispose();
+  envGeo.dispose();
+  envMat.dispose();
+
+  return {
+    envMap: renderTarget.texture,
+    renderTarget,
+    moodId: preset.id,
+    dispose() {
+      renderTarget.dispose();
+    },
+  };
+}
+
 // ============================================================================
 // HEIGHT-ATTENUATED ATMOSPHERIC PERSPECTIVE FOG HELPER
 // ============================================================================
 
 export type HeightFogOptions = {
-  /** World Y height where low-lying valley/horizon fog is at full strength (default 0 m). */
   baseY?: number;
-  /** Vertical falloff scale in meters: higher ridges smoothly clear above valley mist (default 28 m). */
   falloffHeight?: number;
-  /** Minimum atmospheric aerial-perspective retention at high elevation [0..1] (default 0.30). */
   minAerialRetention?: number;
 };
 
 /**
  * Patches any lit `MeshStandardMaterial` so Three.js's built-in `FogExp2` attenuates smoothly
- * with world elevation Y — mist pools organically along valleys and horizons without turning
- * into an opaque brown/grey curtain over upper ridges or creating hard diagonal cutoff bands.
+ * with world elevation Y — preserving crisp upper-ridge contrast and clean sky visibility.
  */
 export function applyHeightFogToMaterial<T extends THREE.Material>(
   material: T,
@@ -818,7 +1123,7 @@ export function applyHeightFogToMaterial<T extends THREE.Material>(
           #endif
           float hAbove = max(0.0, vHeightFogWorldY - uHeightFogParams.x);
           float hAtten = mix(uHeightFogParams.z, 1.0, exp(-hAbove * uHeightFogParams.y));
-          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, clamp(fogFactor * hAtten, 0.0, 0.94) );
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, clamp(fogFactor * hAtten, 0.0, 0.90) );
         #endif
         `,
       );
@@ -832,37 +1137,23 @@ export function applyHeightFogToMaterial<T extends THREE.Material>(
 // ============================================================================
 
 export type FeatheredLightShaftOptions = {
-  /** Number of overlapping soft light ribbons (default 3). */
   count?: number;
-  /** Tint color (defaults to active mood's key/scatter tint). */
   color?: THREE.ColorRepresentation;
-  /** Peak additive opacity per ribbon (keep subtle: 0.05..0.16, default 0.10). */
   opacity?: number;
-  /** Width of each shaft ribbon (meters, default 5.5). */
   width?: number;
-  /** Length along beam axis (meters, default 26). */
   length?: number;
-  /** Lateral spread across the group (meters, default 9). */
   spread?: number;
-  /** Deterministic seed for shaft offsets and subtle dust-mote modulation. */
   seed?: number;
 };
 
 export type FeatheredLightShaftRig = {
   group: THREE.Group;
   material: THREE.ShaderMaterial;
-  /** Orient shafts cleanly along a light direction vector (e.g. `lightDirectionFromAngles`). */
   alignToDirection: (lightDir: THREE.Vector3) => void;
-  /** Optional deterministic frame-driven gentle dust shimmer inside the beams. */
   update: (frame: number, fps?: number) => void;
   dispose: () => void;
 };
 
-/**
- * Builds soft, Gaussian-feathered additive volumetric light shafts with automatic view-angle
- * grazing fade (`pow(abs(dot(vNormal, vViewDir)), 1.75)`) so polygon silhouette edges NEVER
- * appear as sharp hard-edged cones or diagonal planes. Automatically mounted on `NOINK_LAYER`.
- */
 export function createFeatheredLightShafts(
   opts: FeatheredLightShaftOptions = {},
 ): FeatheredLightShaftRig {
@@ -901,15 +1192,11 @@ export function createFeatheredLightShafts(
       varying vec3 vNormalV;
       varying vec3 vViewDir;
       void main() {
-        // Smooth Gaussian radial falloff across ribbon width (zero hard left/right borders)
         float dx = (vUv.x - 0.5) * 2.0;
         float radial = exp(-dx * dx * 3.8) * smoothstep(1.0, 0.62, abs(dx));
-        // Soft source-to-ground longitudinal decay (fades softly at both ends)
         float topFade = smoothstep(1.0, 0.72, vUv.y);
         float bottomFade = smoothstep(0.0, 0.58, vUv.y);
-        // View-angle grazing fade eliminates sharp card-edge artifacts from oblique camera angles
         float facing = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.75);
-        // Subtle organic air-column shimmer (pure deterministic low-frequency waves)
         float shimmer = 0.86 + 0.14 * sin(vUv.x * 7.5 + vUv.y * 2.4 - uTime * 0.9 + uSeed);
         float alpha = radial * topFade * bottomFade * facing * shimmer * uOpacity;
         if (alpha < 0.001) discard;
@@ -929,7 +1216,6 @@ export function createFeatheredLightShafts(
   group.userData.noInk = true;
 
   const geo = new THREE.PlaneGeometry(width, length, 1, 1);
-  // Crossed pair per shaft gives soft volumetric feel from any horizontal camera angle
   for (let i = 0; i < count; i++) {
     const frac = count === 1 ? 0 : i / (count - 1) - 0.5;
     const ox = frac * spread;
@@ -968,7 +1254,141 @@ export function createFeatheredLightShafts(
 }
 
 // ============================================================================
-// MOOD LIGHT RIG & SCENE ATMOSPHERE CONTROLLER
+// RICH ORANGE-GOLD FIRE / FLAME VFX SHADER (NEVER PALE CREAM-PEACH COLUMNS)
+// ============================================================================
+
+export type FireVFXOptions = {
+  /** Outer flame edge tint (default `#ff5e00`). */
+  outerColor?: THREE.ColorRepresentation;
+  /** Mid flame body tint (default `#ffaa00`). */
+  midColor?: THREE.ColorRepresentation;
+  /** Tight incandescent inner core tint (default `#fff0a8`). */
+  coreColor?: THREE.ColorRepresentation;
+  /** HDR core boost (kept crisp so bloom catches only the tight core, default 1.55). */
+  coreHdrBoost?: number;
+  /** Wind horizontal lean in meters at flame tip (default 0.16). */
+  windLean?: number;
+  seed?: number;
+};
+
+/**
+ * Pure frame-addressed `(frame, fps)` procedural fBM volumetric fire shader with vivid
+ * `#ff5e00` outer -> `#ffaa00` mid -> `#fff0a8` tight inner core ramp. Strictly replaces
+ * washed-out pale cream-peach flame columns and jagged low-poly paper cones.
+ */
+export function createFireVFXShaderMaterial(opts: FireVFXOptions = {}): {
+  material: THREE.ShaderMaterial;
+  update: (frame: number, fps?: number, intensity01?: number) => void;
+  dispose: () => void;
+} {
+  const outer = new THREE.Color(opts.outerColor ?? FIRE_GRADIENT_HEX.outer);
+  const mid = new THREE.Color(opts.midColor ?? FIRE_GRADIENT_HEX.mid);
+  const core = new THREE.Color(opts.coreColor ?? FIRE_GRADIENT_HEX.core).multiplyScalar(
+    THREE.MathUtils.clamp(opts.coreHdrBoost ?? 1.55, 1.15, 2.2),
+  );
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uIntensity: { value: 1.0 },
+    uWindLean: { value: opts.windLean ?? 0.16 },
+    uSeed: { value: opts.seed ?? 73 },
+    uColOuter: { value: outer },
+    uColMid: { value: mid },
+    uColCore: { value: core },
+  };
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uWindLean;
+      uniform float uSeed;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float h = clamp(uv.y, 0.0, 1.0);
+        p.x += (sin(h * 5.4 - uTime * 8.2 + uSeed) * 0.14 + uWindLean) * h * h;
+        p.z += cos(h * 4.6 - uTime * 7.1 + uSeed * 1.7) * 0.10 * h * h;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uIntensity;
+      uniform float uSeed;
+      uniform vec3 uColOuter;
+      uniform vec3 uColMid;
+      uniform vec3 uColCore;
+      varying vec2 vUv;
+
+      float fHash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+      float fNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(fHash(i), fHash(i + vec2(1.0, 0.0)), u.x),
+          mix(fHash(i + vec2(0.0, 1.0)), fHash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+      float fFbm(vec2 p) {
+        float s = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          s += a * fNoise(p);
+          p = p * 2.04 + vec2(11.3, 6.7);
+          a *= 0.5;
+        }
+        return s;
+      }
+
+      void main() {
+        float x = (vUv.x - 0.5) * 2.0;
+        float y = vUv.y;
+        float n1 = fFbm(vec2(vUv.x * 3.8 + uSeed * 0.1, y * 2.9 - uTime * 3.0));
+        float n2 = fFbm(vec2(vUv.x * 7.4 + n1 * 0.75, y * 5.2 - uTime * 4.9));
+        float warpX = x + (n1 - 0.5) * 0.62 * (0.25 + y * 0.85);
+
+        float widthAtY = mix(0.84, 0.08, pow(y, 0.82));
+        float shape = 1.0 - smoothstep(widthAtY * 0.25, widthAtY * 1.04, abs(warpX));
+        float vert = smoothstep(0.0, 0.12, y) * (1.0 - smoothstep(0.42, 0.98, y + (n2 - 0.45) * 0.36));
+        float density = clamp(shape * vert * (0.72 + n2 * 0.68), 0.0, 1.0);
+        float alpha = smoothstep(0.14, 0.72, density) * uIntensity;
+        if (alpha < 0.01) discard;
+
+        // Strict rich gradient: #ff5e00 outer -> #ffaa00 mid -> tight #fff0a8 inner core near base
+        float coreMask = clamp((1.0 - abs(warpX) / max(widthAtY, 0.12)) * (1.0 - smoothstep(0.15, 0.62, y)), 0.0, 1.0);
+        float midMask = clamp(density * (1.12 - y * 0.58), 0.0, 1.0);
+        vec3 col = mix(uColOuter, uColMid, smoothstep(0.22, 0.68, midMask));
+        col = mix(col, uColCore, smoothstep(0.58, 0.92, coreMask * (0.65 + n2 * 0.5)));
+
+        gl_FragColor = vec4(col, alpha * 0.94);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+  });
+
+  return {
+    material,
+    update(frame: number, fps = 30, intensity01 = 1.0) {
+      uniforms.uTime.value = frame / Math.max(1, fps);
+      uniforms.uIntensity.value = THREE.MathUtils.clamp(intensity01, 0, 1);
+    },
+    dispose() {
+      material.dispose();
+    },
+  };
+}
+
+// ============================================================================
+// MOOD LIGHT RIG & SCENE ATMOSPHERE CONTROLLER (WITH OPTIONAL PROCEDURAL IBL)
 // ============================================================================
 
 export type MoodLightRig = {
@@ -976,9 +1396,12 @@ export type MoodLightRig = {
   group: THREE.Group;
   keyLight: THREE.DirectionalLight;
   hemiLight: THREE.HemisphereLight;
+  ambientLight: THREE.AmbientLight;
   rimLight: THREE.DirectionalLight;
   skyDome: MoodSkyDome;
   fog: THREE.FogExp2;
+  /** Active procedural sky-dome IBL handle (created when `renderer` is passed). */
+  envHandle: ProceduralSkyEnvHandle | null;
   /** Reposition lights, shadow frustum, sky scatter direction, and sky dome around active subject. */
   update: (opts: {
     camera: THREE.Camera;
@@ -988,32 +1411,45 @@ export type MoodLightRig = {
     elevationOverrideDeg?: number;
     referenceForward?: THREE.Vector3;
   }) => void;
-  /** Switch mood dynamically (e.g., time-of-day transitions across shots). */
+  /** Switch mood dynamically (updates key/hemi/ambient/exposure/fog/skyDome and procedural sky IBL). */
   setMood: (scene: THREE.Scene, nextMood: MoodLike, fogDensityScale?: number) => MoodPreset;
+  dispose: () => void;
 };
 
+function clampKeyForMood(preset: MoodPreset): number {
+  const isLow = preset.id === "night" || preset.id === "overcast";
+  return THREE.MathUtils.clamp(
+    preset.key.intensity,
+    isLow ? KEY_INTENSITY_LOW_MIN : KEY_INTENSITY_DAY_MIN,
+    isLow ? KEY_INTENSITY_LOW_MAX : KEY_INTENSITY_DAY_MAX,
+  );
+}
+
 /**
- * Installs a calibrated split-toned directional key light (with soft shadows), complementary
- * low-fill hemisphere light, opposing subject rim light, 5-stop sky dome with atmospheric
- * scatter glow, and soft `THREE.FogExp2` distance fog onto `scene`.
+ * Installs a bright punchy split-toned directional key light (`2.8–3.8` day/coastal/golden,
+ * `2.0–2.6` night/overcast), vivid cool complementary hemisphere fill (`0.85–1.25`), clean
+ * ambient lift (`0.20–0.32`), opposing rim light, 5-stop sky dome, airy `FogExp2`, and
+ * (when `renderer` is supplied) procedural `PMREMGenerator` sky-dome IBL + calibrated
+ * `renderer.toneMappingExposure` (`1.15–1.30`).
  */
 export function createMoodLightRig(
   scene: THREE.Scene,
-  mood: MoodLike,
+  mood: MoodLike = DEFAULT_MOOD,
   opts: {
     skyRadius?: number;
     fogDensityScale?: number;
     shadowMapSize?: number;
+    /** Optional renderer to automatically generate procedural sky-dome PMREM IBL & set exposure. */
+    renderer?: THREE.WebGLRenderer;
+    /** Apply `scene.environment` from procedural sky IBL when `renderer` is provided (default true). */
+    enableSkyIBL?: boolean;
   } = {},
 ): MoodLightRig {
   const preset = getMoodPreset(mood);
   const group = new THREE.Group();
   group.name = "UniversalMoodLightRig";
 
-  const keyLight = new THREE.DirectionalLight(
-    preset.key.color,
-    THREE.MathUtils.clamp(preset.key.intensity, KEY_INTENSITY_MIN, KEY_INTENSITY_MAX),
-  );
+  const keyLight = new THREE.DirectionalLight(preset.key.color, clampKeyForMood(preset));
   keyLight.castShadow = true;
   const mapSz = opts.shadowMapSize ?? preset.key.shadowMapSize;
   keyLight.shadow.mapSize.set(mapSz, mapSz);
@@ -1024,7 +1460,12 @@ export function createMoodLightRig(
   const hemiLight = new THREE.HemisphereLight(
     preset.hemi.skyColor,
     preset.hemi.groundColor,
-    Math.min(preset.hemi.intensity, MAX_AMBIENT_INTENSITY),
+    THREE.MathUtils.clamp(preset.hemi.intensity, HEMI_INTENSITY_MIN, HEMI_INTENSITY_MAX),
+  );
+
+  const ambientLight = new THREE.AmbientLight(
+    preset.ambient.color,
+    THREE.MathUtils.clamp(preset.ambient.intensity, AMBIENT_INTENSITY_MIN, AMBIENT_INTENSITY_MAX),
   );
 
   const rimLight = new THREE.DirectionalLight(preset.rim.color, preset.rim.intensity);
@@ -1036,30 +1477,58 @@ export function createMoodLightRig(
     preset.fog.density * (opts.fogDensityScale ?? 1.0),
   );
 
-  group.add(keyLight, keyLight.target, hemiLight, rimLight, rimLight.target, skyDome.mesh);
+  group.add(keyLight, keyLight.target, hemiLight, ambientLight, rimLight, rimLight.target, skyDome.mesh);
   scene.add(group);
   scene.fog = fog;
   scene.background = null;
+
+  const envCache = new Map<MoodId, ProceduralSkyEnvHandle>();
+  const applyRendererMood = (p: MoodPreset, targetScene: THREE.Scene) => {
+    if (!opts.renderer) return null;
+    opts.renderer.toneMappingExposure = THREE.MathUtils.clamp(
+      p.toneMappingExposure,
+      EXPOSURE_MIN,
+      EXPOSURE_MAX,
+    );
+    if (opts.enableSkyIBL !== false) {
+      let handle = envCache.get(p.id);
+      if (!handle) {
+        handle = createProceduralSkyEnvMap(opts.renderer, p.id);
+        envCache.set(p.id, handle);
+      }
+      targetScene.environment = handle.envMap;
+      return handle;
+    }
+    return null;
+  };
+
+  let activeEnv = applyRendererMood(preset, scene);
 
   const rig: MoodLightRig = {
     mood: preset,
     group,
     keyLight,
     hemiLight,
+    ambientLight,
     rimLight,
     skyDome,
     fog,
+    get envHandle() {
+      return activeEnv;
+    },
 
     setMood(targetScene: THREE.Scene, nextMood: MoodLike, fogDensityScale = 1.0) {
       const p = getMoodPreset(nextMood);
       rig.mood = p;
       keyLight.color.set(p.key.color);
-      keyLight.intensity = THREE.MathUtils.clamp(p.key.intensity, KEY_INTENSITY_MIN, KEY_INTENSITY_MAX);
+      keyLight.intensity = clampKeyForMood(p);
       keyLight.shadow.bias = p.key.shadowBias;
       keyLight.shadow.normalBias = p.key.shadowNormalBias;
       hemiLight.color.set(p.hemi.skyColor);
       hemiLight.groundColor.set(p.hemi.groundColor);
-      hemiLight.intensity = Math.min(p.hemi.intensity, MAX_AMBIENT_INTENSITY);
+      hemiLight.intensity = THREE.MathUtils.clamp(p.hemi.intensity, HEMI_INTENSITY_MIN, HEMI_INTENSITY_MAX);
+      ambientLight.color.set(p.ambient.color);
+      ambientLight.intensity = THREE.MathUtils.clamp(p.ambient.intensity, AMBIENT_INTENSITY_MIN, AMBIENT_INTENSITY_MAX);
       rimLight.color.set(p.rim.color);
       rimLight.intensity = p.rim.intensity;
       skyDome.setMood(p.id);
@@ -1067,6 +1536,7 @@ export function createMoodLightRig(
       fog.density = p.fog.density * fogDensityScale;
       targetScene.fog = fog;
       targetScene.background = null;
+      activeEnv = applyRendererMood(p, targetScene);
       return p;
     },
 
@@ -1111,6 +1581,13 @@ export function createMoodLightRig(
       skyDome.setSunDirection(keyDir);
       skyDome.mesh.position.copy(camera.position);
     },
+
+    dispose() {
+      for (const h of envCache.values()) h.dispose();
+      envCache.clear();
+      skyDome.mesh.geometry.dispose();
+      skyDome.material.dispose();
+    },
   };
 
   return rig;
@@ -1143,8 +1620,8 @@ export function applySafeEmissive(
 
 /**
  * Dedicated hot-emitter helper — the ONLY sanctioned path to set `toneMapped: false` on a
- * material so tiny genuine HDR cores (flame hearts, molten sparks, beacon filaments) push
- * cleanly above the `1.08–1.20` HDR bloom threshold without bleeding bloom onto normal meshes.
+ * material so tiny genuine HDR cores (flame hearts, molten sparks, beacon filaments, lamps)
+ * push cleanly above the `1.08–1.20` HDR bloom threshold without bleeding bloom onto normal meshes.
  */
 export function applyHotEmitter<T extends THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>(
   material: T,
@@ -1169,21 +1646,33 @@ export function applyHotEmitter<T extends THREE.MeshStandardMaterial | THREE.Mes
 
 /**
  * Creates a self-contained HDR hot-emitter `MeshBasicMaterial` (`toneMapped: false` exclusively
- * via `applyHotEmitter`) for small true bloom-triggering cores (filament, ember heart, spark core).
+ * via `applyHotEmitter`) for small true bloom-triggering cores (lamps, sparks, embers, flame heart).
  */
-export function createHotEmitterMaterial(opts: {
-  color: THREE.ColorRepresentation;
-  hdrBoost?: number;
-  transparent?: boolean;
-  opacity?: number;
-}): THREE.MeshBasicMaterial {
+export function makeHotEmitterMaterial(
+  hex: THREE.ColorRepresentation,
+  hdrMultiplier = 1.85,
+  opts: { transparent?: boolean; opacity?: number } = {},
+): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({
     color: "#ffffff",
     transparent: opts.transparent ?? false,
     opacity: opts.opacity ?? 1.0,
     depthWrite: !(opts.transparent ?? false),
   });
-  return applyHotEmitter(mat, opts.color, opts.hdrBoost ?? 1.85);
+  return applyHotEmitter(mat, hex, hdrMultiplier);
+}
+
+/** Options-object companion alias for `makeHotEmitterMaterial`. */
+export function createHotEmitterMaterial(opts: {
+  color: THREE.ColorRepresentation;
+  hdrBoost?: number;
+  transparent?: boolean;
+  opacity?: number;
+}): THREE.MeshBasicMaterial {
+  return makeHotEmitterMaterial(opts.color, opts.hdrBoost ?? 1.85, {
+    transparent: opts.transparent,
+    opacity: opts.opacity,
+  });
 }
 
 export type PracticalLightOptions = {
@@ -1192,19 +1681,12 @@ export type PracticalLightOptions = {
   distance?: number;
   decay?: number;
   castShadow?: boolean;
-  /** Optional subtle organic flicker amplitude [0..0.25]. */
   flickerAmp?: number;
-  /** Optional seed for deterministic frame-driven flicker. */
   seed?: number;
 };
 
-/**
- * Creates a localized practical `PointLight` tuned for PBR surfaces (realistic physical
- * falloff + calibrated radius to throw warm/colored pools across nearby decks, walls, and
- * characters without blowing out the frame).
- */
 export function createPracticalLight(
-  mood: MoodLike,
+  mood: MoodLike = DEFAULT_MOOD,
   opts: PracticalLightOptions = {},
 ): {
   light: THREE.PointLight;
@@ -1252,13 +1734,11 @@ export function clampAdditiveGlowOpacity(opacity: number): number {
 }
 
 /**
- * Creates a strictly exposure-capped transient event `PointLight` (fire, burst, spark, or
- * electrical arc) clamped at `<= MAX_ADDITIVE_EVENT_LIGHT_INTENSITY` with quadratic physical
- * decay so bright events illuminate nearby surfaces without flooding the whole viewport into
- * solid yellow/orange/white soup.
+ * Creates a strictly exposure-capped transient event `PointLight` clamped at
+ * `<= MAX_ADDITIVE_EVENT_LIGHT_INTENSITY (6.5)` with quadratic physical decay.
  */
 export function createCappedEventLight(
-  mood: MoodLike,
+  mood: MoodLike = DEFAULT_MOOD,
   opts: PracticalLightOptions = {},
 ): {
   light: THREE.PointLight;
@@ -1309,24 +1789,22 @@ export function createCappedEventLight(
 }
 
 /**
- * Guarantees that cool complementary shadow fill stays alive even during intense smoky or
- * glowing action beats while strictly obeying the `<= MAX_AMBIENT_INTENSITY (0.18)` ceiling.
+ * Guarantees vivid cool complementary blue/violet hemisphere fill stays alive inside
+ * glowing or smoky beats inside the calibrated `[0.85 .. 1.25]` hemisphere band.
  */
 export function ensureComplementaryShadowFill(
   hemiLight: THREE.HemisphereLight,
-  mood: MoodLike,
+  mood: MoodLike = DEFAULT_MOOD,
   warmEventStrength01 = 0.5,
 ): void {
   const preset = getMoodPreset(mood);
+  const isNight = preset.id === "night";
   const coolSky = new THREE.Color(preset.hemi.skyColor);
   const coolGround = new THREE.Color(preset.hemi.groundColor);
-  // Nudge sky/ground fill subtly toward crisp slate-indigo as warm glow increases
-  const coolAnchorSky = new THREE.Color("#5674ad");
-  const coolAnchorGround = new THREE.Color("#1a2238");
+  const coolAnchorSky = new THREE.Color(isNight ? COOL_HEMI_BOUNCE_NIGHT : COOL_HEMI_BOUNCE_DAY);
+  const coolAnchorGround = new THREE.Color(isNight ? "#1b2e66" : "#3a5b99");
   const blend = THREE.MathUtils.clamp(warmEventStrength01 * 0.35, 0, 0.35);
   hemiLight.color.copy(coolSky).lerp(coolAnchorSky, blend);
   hemiLight.groundColor.copy(coolGround).lerp(coolAnchorGround, blend);
-  const floorInt = preset.id === "night" ? 0.10 : MIN_COMPLEMENTARY_SHADOW_FILL;
-  hemiLight.intensity = THREE.MathUtils.clamp(hemiLight.intensity, floorInt, MAX_AMBIENT_INTENSITY);
+  hemiLight.intensity = THREE.MathUtils.clamp(hemiLight.intensity, HEMI_INTENSITY_MIN, HEMI_INTENSITY_MAX);
 }
-

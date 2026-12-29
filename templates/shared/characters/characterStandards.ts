@@ -558,7 +558,7 @@ export function createCurvedFacialHairGeometry(opts: CurvedFacialHairOptions = {
 // 4. DYNAMIC 2D FACIAL EXPRESSION LAYER (6 EXPRESSIONS + AUTOMATIC BLINK)
 // ============================================================================
 
-export type FacialExpression = "neutral" | "alert" | "angry" | "strained" | "shocked" | "tired";
+export type FacialExpression = "neutral" | "alert" | "angry" | "strained" | "shocked" | "weary" | "tired";
 
 export type FaceStyleOptions = {
   skinColor?: string;
@@ -662,6 +662,7 @@ export function drawCharacterFace2D(
       browTilt = -0.18;
       browLift = -height * 0.048;
       break;
+    case "weary":
     case "tired":
       openMul = 0.62;
       browTilt = -0.16;
@@ -713,10 +714,11 @@ export function drawCharacterFace2D(
       ctx.fillStyle = "#ffffff";
       ctx.fill();
 
-      // Upper tired/angry eyelid veil & strained lower lid
-      if (expr === "tired" || expr === "angry" || expr === "strained") {
+      // Upper tired/weary/angry eyelid veil & strained lower lid
+      const isWeary = expr === "weary" || expr === "tired";
+      if (isWeary || expr === "angry" || expr === "strained") {
         ctx.fillStyle = skin;
-        ctx.fillRect(ex - eyeW - 2, eyeY - eyeH - 2, eyeW * 2 + 4, eyeH * (expr === "tired" ? 0.65 : 0.38));
+        ctx.fillRect(ex - eyeW - 2, eyeY - eyeH - 2, eyeW * 2 + 4, eyeH * (isWeary ? 0.65 : 0.38));
       }
       if (lowerLidLift > 0) {
         ctx.fillStyle = skin;
@@ -732,7 +734,7 @@ export function drawCharacterFace2D(
       ctx.lineCap = "round";
       ctx.stroke();
 
-      if (expr === "tired") {
+      if (expr === "weary" || expr === "tired") {
         // Subtle under-eye fatigue crease
         ctx.beginPath();
         ctx.arc(ex, eyeY + eyeBaseH * 0.65, eyeW * 0.78, Math.PI * 0.18, Math.PI * 0.82);
@@ -828,7 +830,7 @@ export function drawCharacterFace2D(
     ctx.fillStyle = expr === "strained" ? "#ede8dc" : "#441a1c";
     ctx.fill();
     ctx.stroke();
-  } else if (expr === "tired") {
+  } else if (expr === "weary" || expr === "tired") {
     ctx.beginPath();
     ctx.moveTo(cx - mouthW * 0.78, mouthY + height * 0.012);
     ctx.quadraticCurveTo(cx, mouthY - height * 0.014, cx + mouthW * 0.78, mouthY + height * 0.012);
