@@ -16,6 +16,8 @@ import { World, loadKit } from "./world";
 import { Kit } from "./build";
 import { TOTAL, FLASH_AT, SHOTS, layersAt, dofAt } from "./story";
 import { createLockedPostStack } from "../shared/post/pipeline";
+import { CaptionsOverlay, DocumentaryTitleCard } from "../shared/ui/CaptionsOverlay";
+import type { WordTiming } from "../shared/audio/voicePacing";
 
 export const BRIDGE_FRAMES = TOTAL;
 
@@ -69,7 +71,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   );
   useEffect(() => () => fx.dispose(), [fx]);
   // Locked composer pass order:
-  //   3D Scene -> Distance-Attenuated Selective Ink -> Thin-Lens DOF -> Selective HDR Bloom -> AgX/ACES Tone Map -> Split-Toned Grade/Vignette -> [Optional SMAA] -> Subtle Anti-Banding Film Grain
+  //   3D Scene -> Distance-Attenuated Dark-Guarded Selective Ink -> Thin-Lens DOF -> Exposure-Capped Selective HDR Bloom -> AgX/ACES Tone Map -> Split-Toned Grade/Vignette -> [Optional SMAA] -> Subtle Anti-Banding Film Grain
   const post = useMemo(() => {
     const passes: React.ReactElement[] = [];
     if (on.ink) passes.push(<primitive key="ink" object={fx.ink} dispose={null} />);
@@ -109,15 +111,32 @@ const ShotView: React.FC<{ id: number; kit: Kit; alpha: number }> = ({ id, kit, 
   </AbsoluteFill>
 );
 
+type BridgeOverlayProps = {
+  captions?: WordTiming[];
+  titleCards?: DocumentaryTitleCard[];
+  fps?: number;
+};
+
 export const BridgeShort: React.FC = () => {
   const f = useCurrentFrame();
   const kit = useKit();
+  const overlayProps = getInputProps() as BridgeOverlayProps;
   if (!kit) return null;
   const flash = f >= FLASH_AT && f < FLASH_AT + 4 ? [1, 0.75, 0.45, 0.2][f - FLASH_AT] : 0;
+  const hasOverlay =
+    (overlayProps.captions && overlayProps.captions.length > 0) ||
+    (overlayProps.titleCards && overlayProps.titleCards.length > 0);
   return (
     <AbsoluteFill style={{ background: "#cfe3f2" }}>
       {layersAt(f).map((l, i) => <ShotView key={i ? "over" : "base"} id={l.id} kit={kit} alpha={l.alpha} />)}
       {flash > 0 && <AbsoluteFill style={{ background: "#ffffff", opacity: flash }} />}
+      {hasOverlay && (
+        <CaptionsOverlay
+          words={overlayProps.captions}
+          titleCards={overlayProps.titleCards}
+          fps={overlayProps.fps ?? 30}
+        />
+      )}
     </AbsoluteFill>
   );
 };

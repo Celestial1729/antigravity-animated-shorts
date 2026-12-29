@@ -287,7 +287,10 @@ export function createAnimatedClothMesh(opts: AnimatedClothOptions = {}): Animat
   mesh.customDepthMaterial = depthMaterial;
   mesh.castShadow = opts.castShadow ?? true;
   mesh.receiveShadow = opts.receiveShadow ?? true;
-  // Slightly expand bounding sphere so vertex displacement never triggers frustum culling pop
+  // Never frustum-cull vertex-displaced cloth so mounted flags never disappear on oblique pans
+  mesh.frustumCulled = false;
+  mesh.userData.isAnimatedCloth = true;
+  // Slightly expand bounding sphere so bounds queries reflect wave envelope cleanly
   geo.computeBoundingSphere();
   if (geo.boundingSphere) {
     geo.boundingSphere.radius += (opts.windAmplitude ?? 0.14) * 2 + (opts.gravitySag ?? 0.08) + 0.5;
@@ -314,3 +317,149 @@ export function createAnimatedClothMesh(opts: AnimatedClothOptions = {}): Animat
     },
   };
 }
+
+// ============================================================================
+// ATOMIC MOUNTED FLAG / BANNER / PENNANT RETENTION GUARD (NO BARE POLES!)
+// ============================================================================
+
+export type MountedBannerOptions = AnimatedClothOptions & {
+  /** Pole total height in meters (default 3.6 m). */
+  poleHeight?: number;
+  /** Pole base radius in meters (default 0.045 m). */
+  poleRadius?: number;
+  /** Optional horizontal crossbar width (automatically enabled when `pinEdge === "top"`). */
+  crossbarWidth?: number;
+  /** Material for pole & crossbar (defaults to weathered timber/dark metal). */
+  poleMaterial?: THREE.Material;
+  /** Semantic identifier for banner retention QA auditing. */
+  bannerId?: string;
+};
+
+export type MountedBannerHandle = {
+  /** Root group containing both pole/crossbar AND permanently bound cloth mesh. */
+  group: THREE.Group;
+  pole: THREE.Mesh;
+  crossbar: THREE.Mesh | null;
+  cloth: AnimatedClothHandle;
+  /** Deterministically animates wind AND guarantees cloth remains attached and visible whenever the pole is visible. */
+  update: (frame: number, fps?: number) => void;
+  dispose: () => void;
+};
+
+/**
+ * Creates a single atomic mounted pole/crossbar + animated cloth assembly so the cloth mesh
+ * stays permanently attached and visible across EVERY shot (strictly prevents bare poles or
+ * orphaned crossbars whose cloth disappeared on scene switches or frustum edges).
+ */
+export function createMountedClothBanner(opts: MountedBannerOptions = {}): MountedBannerHandle {
+  const poleH = Math.max(0.8, opts.poleHeight ?? 3.6);
+  const poleR = Math.max(0.015, opts.poleRadius ?? 0.045);
+  const pinEdge: ClothPinEdge = opts.pinEdge ?? "left";
+  const clothW = opts.width ?? 1.6;
+  const clothH = opts.height ?? 0.95;
+
+  const group = new THREE.Group();
+  group.name = opts.bannerId ?? `MountedBanner_${pinEdge}`;
+  group.userData.mountedBanner = true;
+
+  let ownedPoleMat: THREE.MeshStandardMaterial | null = null;
+  const poleMat =
+    opts.poleMaterial ??
+    (ownedPoleMat = new THREE.MeshStandardMaterial({
+      color: "#4a3b2e",
+      roughness: 0.88,
+      metalness: 0.06,
+    }));
+
+  const poleGeo = new THREE.CylinderGeometry(poleR * 0.78, poleR, poleH, 16);
+  poleGeo.translate(0, poleH * 0.5, 0);
+  const pole = new THREE.Mesh(poleGeo, poleMat);
+  pole.name = "BannerPole";
+  pole.castShadow = true;
+  pole.receiveShadow = true;
+  group.add(pole);
+
+  let crossbar: THREE.Mesh | null = null;
+  let crossbarGeo: THREE.BufferGeometry | null = null;
+  const needsCrossbar = pinEdge === "top" || pinEdge === "top_corners" || (opts.crossbarWidth ?? 0) > 0;
+  if (needsCrossbar) {
+    const barW = Math.max(clothW + 0.14, opts.crossbarWidth ?? clothW + 0.14);
+    crossbarGeo = new THREE.CylinderGeometry(poleR * 0.65, poleR * 0.65, barW, 12);
+    crossbarGeo.rotateZ(Math.PI * 0.5);
+    crossbar = new THREE.Mesh(crossbarGeo, poleMat);
+    crossbar.name = "BannerCrossbar";
+    crossbar.position.set(0, poleH - 0.12, 0);
+    crossbar.castShadow = true;
+    group.add(crossbar);
+  }
+
+  const cloth = createAnimatedClothMesh({
+    ...opts,
+    width: clothW,
+    height: clothH,
+    pinEdge,
+  });
+  if (pinEdge === "left" || pinEdge === "right") {
+    cloth.mesh.position.set(pinEdge === "left" ? poleR * 0.85 : -poleR * 0.85, poleH - clothH * 0.5 - 0.1, 0);
+  } else {
+    cloth.mesh.position.set(0, poleH - 0.14, poleR * 0.85);
+  }
+  group.add(cloth.mesh);
+
+  return {
+    group,
+    pole,
+    crossbar,
+    cloth,
+    update(frame: number, fps = 30) {
+      // Lock cloth attachment & visibility to parent pole so no shot ever displays a bare crossbar
+      if (cloth.mesh.parent !== group) {
+        group.add(cloth.mesh);
+      }
+      cloth.mesh.visible = group.visible && pole.visible;
+      cloth.update(frame, fps);
+    },
+    dispose() {
+      poleGeo.dispose();
+      crossbarGeo?.dispose();
+      ownedPoleMat?.dispose();
+      cloth.dispose();
+    },
+  };
+}
+
+export type BannerRetentionReport = {
+  ok: boolean;
+  bareBannerIds: string[];
+  warnings: string[];
+};
+
+/**
+ * Audits every registered mounted flag/banner/pennant (`userData.mountedBanner === true`) in
+ * `sceneRoot` and fails immediately if any visible pole/crossbar is missing its waving cloth mesh.
+ */
+export function validateMountedBanners(sceneRoot: THREE.Object3D): BannerRetentionReport {
+  const bareBannerIds: string[] = [];
+  const warnings: string[] = [];
+
+  sceneRoot.traverse((obj) => {
+    if (!obj.userData?.mountedBanner || !obj.visible) return;
+    let hasVisibleCloth = false;
+    obj.traverse((child) => {
+      const m = child as THREE.Mesh;
+      if (m.isMesh && m.visible && m.userData?.isAnimatedCloth) {
+        hasVisibleCloth = true;
+      }
+    });
+    if (!hasVisibleCloth) {
+      const id = obj.name || "UnnamedBanner";
+      bareBannerIds.push(id);
+      warnings.push(
+        `Bare flag pole/crossbar detected on "${id}": mounted cloth mesh is missing or hidden. Use createMountedClothBanner and call banner.update(frame, fps) every frame.`,
+      );
+    }
+  });
+
+  return { ok: bareBannerIds.length === 0, bareBannerIds, warnings };
+}
+

@@ -160,4 +160,157 @@ export function validateCutContinuity(
   };
 }
 
+// ============================================================================
+// AUTOMATED HERO SAFE-FRAME COMPOSITION CHECK (INNER 70% SAFE ZONE)
+// ============================================================================
+
+export type ShotFramingKind = "close_up" | "medium" | "wide" | "establishing" | "explainer";
+
+/**
+ * Inner 70% safe zone half-extent in NDC coordinates (`[-0.70, +0.70]` corresponds to
+ * `[15%, 85%]` horizontally and vertically). Close-ups and medium shots MUST keep the
+ * active character's entire head & face inside this safe region.
+ */
+export const HERO_SAFE_ZONE_RATIO = 0.70;
+
+export type HeroHeadBoundsSpec = {
+  id?: string;
+  /** World-space center of the active character's head/face. */
+  headCenter: THREE.Vector3;
+  /** World-space head radius including crown/headwear clearance (meters, default 0.22). */
+  headRadius?: number;
+  /** Optional extra vertical crown extension above headCenter (meters, default `headRadius * 1.15`). */
+  crownExtent?: number;
+  /** Optional vertical chin extension below headCenter (meters, default `headRadius * 0.95`). */
+  chinExtent?: number;
+};
+
+export type HeroSafeFrameReport = {
+  ok: boolean;
+  shotFraming: ShotFramingKind;
+  safeLimitNdc: number;
+  /** Projected head bounding box in NDC (`[-1, 1]` = viewport edges). */
+  ndcBounds: { minX: number; maxX: number; minY: number; maxY: number };
+  /** True if the subject is behind the camera or clipped past near/far planes. */
+  behindCamera: boolean;
+  /** List of violated safe-zone boundaries (`"left"`, `"right"`, `"top"`, `"bottom"`, `"behind_camera"`). */
+  violatedSides: string[];
+  /** Suggested world-space look-at target centered on the hero's head/eyes to fix framing drift. */
+  recommendedLookAt: THREE.Vector3;
+  warnings: string[];
+};
+
+/**
+ * Automated hero safe-frame composition validator:
+ * For any shot labeled `"close_up"` or `"medium"`, projects the active character's full head
+ * and face bounds into screen NDC and rejects half-cropped heads or off-center drifts onto
+ * empty walls/arms outside the inner 70% safe zone (`[-0.70, +0.70]`).
+ */
+export function checkHeroSafeFrame(
+  camera: THREE.PerspectiveCamera,
+  subject: HeroHeadBoundsSpec,
+  shotFraming: ShotFramingKind,
+  opts: {
+    /** Safe-zone ratio in `(0.3..0.95]` (default `HERO_SAFE_ZONE_RATIO = 0.70`). */
+    safeZoneRatio?: number;
+  } = {},
+): HeroSafeFrameReport {
+  camera.updateMatrixWorld();
+  camera.updateProjectionMatrix();
+
+  const limit = THREE.MathUtils.clamp(opts.safeZoneRatio ?? HERO_SAFE_ZONE_RATIO, 0.3, 0.95);
+  const r = Math.max(0.08, subject.headRadius ?? 0.22);
+  const crown = Math.max(r, subject.crownExtent ?? r * 1.15);
+  const chin = Math.max(r * 0.75, subject.chinExtent ?? r * 0.95);
+
+  const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  const camFwd = new THREE.Vector3();
+  camera.getWorldDirection(camFwd);
+
+  const probeOffsets = [
+    new THREE.Vector3(0, 0, 0),
+    camRight.clone().multiplyScalar(r),
+    camRight.clone().multiplyScalar(-r),
+    camUp.clone().multiplyScalar(crown),
+    camUp.clone().multiplyScalar(-chin),
+    camFwd.clone().multiplyScalar(-r * 0.7),
+  ];
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let behindCamera = false;
+
+  for (const off of probeOffsets) {
+    const wp = subject.headCenter.clone().add(off);
+    const toPt = wp.clone().sub(camera.position);
+    if (toPt.dot(camFwd) <= camera.near) {
+      behindCamera = true;
+    }
+    const ndc = wp.project(camera);
+    if (ndc.z < -1 || ndc.z > 1) behindCamera = true;
+    minX = Math.min(minX, ndc.x);
+    maxX = Math.max(maxX, ndc.x);
+    minY = Math.min(minY, ndc.y);
+    maxY = Math.max(maxY, ndc.y);
+  }
+
+  const violatedSides: string[] = [];
+  const warnings: string[] = [];
+  const enforcesStrictSafeZone = shotFraming === "close_up" || shotFraming === "medium";
+  const sid = subject.id ?? "ActiveHero";
+
+  if (behindCamera) {
+    violatedSides.push("behind_camera");
+    warnings.push(`Subject "${sid}" head is behind camera or clipped by near plane during "${shotFraming}" shot.`);
+  } else if (enforcesStrictSafeZone) {
+    if (minX < -limit) violatedSides.push("left");
+    if (maxX > limit) violatedSides.push("right");
+    if (minY < -limit) violatedSides.push("bottom");
+    if (maxY > limit) violatedSides.push("top");
+
+    if (violatedSides.length > 0) {
+      warnings.push(
+        `Hero safe-frame violation in "${shotFraming}" shot for "${sid}": head/face breaches inner ${Math.round(limit * 100)}% safe zone on [${violatedSides.join(", ")}] (NDC X:[${minX.toFixed(2)}, ${maxX.toFixed(2)}], Y:[${minY.toFixed(2)}, ${maxY.toFixed(2)}]). Recenter camera look-at onto headCenter or step back FOV/distance.`,
+      );
+    }
+  }
+
+  const recommendedLookAt = subject.headCenter.clone().addScaledVector(camUp, (crown - chin) * 0.25);
+
+  return {
+    ok: warnings.length === 0,
+    shotFraming,
+    safeLimitNdc: limit,
+    ndcBounds: {
+      minX: Number(minX.toFixed(3)),
+      maxX: Number(maxX.toFixed(3)),
+      minY: Number(minY.toFixed(3)),
+      maxY: Number(maxY.toFixed(3)),
+    },
+    behindCamera,
+    violatedSides,
+    recommendedLookAt,
+    warnings,
+  };
+}
+
+/**
+ * Computes a safely corrected camera look-at target when a `"close_up"` or `"medium"` shot
+ * drifts the active character's head outside the inner 70% safe zone.
+ */
+export function enforceHeroSafeFrameLookTarget(
+  camera: THREE.PerspectiveCamera,
+  currentLookAt: THREE.Vector3,
+  subject: HeroHeadBoundsSpec,
+  shotFraming: ShotFramingKind,
+  safeZoneRatio = HERO_SAFE_ZONE_RATIO,
+): THREE.Vector3 {
+  const report = checkHeroSafeFrame(camera, subject, shotFraming, { safeZoneRatio });
+  if (report.ok) return currentLookAt.clone();
+  return report.recommendedLookAt;
+}
+
 export * from "../camera/cameraRig";

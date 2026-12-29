@@ -54,6 +54,20 @@ export function normalizeMoodId(mood: MoodLike): MoodId {
  * colored fixtures to flat pure white. Keep practical lights within [0.85, MAX_EMISSIVE_INTENSITY].
  */
 export const MAX_EMISSIVE_INTENSITY = 1.85;
+/** Minimum luminance threshold for selective bloom (restricts bloom strictly to true hot cores). */
+export const BLOOM_MIN_LUMINANCE_THRESHOLD = 1.28;
+/** Hard intensity ceiling for selective bloom (prevents frame-wide yellow/orange/white wash). */
+export const BLOOM_MAX_INTENSITY = 0.55;
+/** Hard MIP radius ceiling for selective bloom (keeps glows tight around their source cores). */
+export const BLOOM_MAX_RADIUS = 0.52;
+/** Hard ceiling on transient fire/explosion/flash point lights so bright events preserve sky & figure separation. */
+export const MAX_ADDITIVE_EVENT_LIGHT_INTENSITY = 6.5;
+/** Hard ceiling on additive glow/flash sprite opacity so flashes never flood the viewport. */
+export const MAX_ADDITIVE_GLOW_OPACITY = 0.58;
+/** Maximum allowed fraction of frame pixels blown into mono-hue bloom/fog wash (20%). */
+export const MAX_BLOWN_FRAME_FRACTION = 0.20;
+/** Minimum cool complementary hemisphere fill retained even inside smoky/glowing action beats. */
+export const MIN_COMPLEMENTARY_SHADOW_FILL = 0.30;
 
 export type SkyGradientSpec = {
   /** 5 hex stops from horizon (0 deg) toward zenith (45+ deg). */
@@ -223,10 +237,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.dawn,
     gradeAmount: GRADE_STRENGTH.dawn,
     bloom: {
-      intensity: 0.46,
-      luminanceThreshold: 1.15,
-      luminanceSmoothing: 0.24,
-      radius: 0.60,
+      intensity: 0.40,
+      luminanceThreshold: 1.30,
+      luminanceSmoothing: 0.20,
+      radius: 0.46,
     },
     antiBandingGrain: 0.007,
   },
@@ -299,10 +313,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.daylight,
     gradeAmount: GRADE_STRENGTH.daylight,
     bloom: {
-      intensity: 0.38,
-      luminanceThreshold: 1.20,
-      luminanceSmoothing: 0.24,
-      radius: 0.56,
+      intensity: 0.34,
+      luminanceThreshold: 1.34,
+      luminanceSmoothing: 0.20,
+      radius: 0.42,
     },
     antiBandingGrain: 0.006,
   },
@@ -377,10 +391,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.overcast,
     gradeAmount: GRADE_STRENGTH.overcast,
     bloom: {
-      intensity: 0.38,
-      luminanceThreshold: 1.16,
-      luminanceSmoothing: 0.25,
-      radius: 0.56,
+      intensity: 0.34,
+      luminanceThreshold: 1.32,
+      luminanceSmoothing: 0.20,
+      radius: 0.44,
     },
     antiBandingGrain: 0.0072,
   },
@@ -454,10 +468,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.golden_hour,
     gradeAmount: GRADE_STRENGTH.golden_hour,
     bloom: {
-      intensity: 0.48,
-      luminanceThreshold: 1.15,
-      luminanceSmoothing: 0.24,
-      radius: 0.62,
+      intensity: 0.42,
+      luminanceThreshold: 1.30,
+      luminanceSmoothing: 0.20,
+      radius: 0.46,
     },
     antiBandingGrain: 0.007,
   },
@@ -530,10 +544,10 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     grade: GRADES.sunset,
     gradeAmount: GRADE_STRENGTH.sunset,
     bloom: {
-      intensity: 0.54,
-      luminanceThreshold: 1.12,
-      luminanceSmoothing: 0.25,
-      radius: 0.65,
+      intensity: 0.46,
+      luminanceThreshold: 1.28,
+      luminanceSmoothing: 0.22,
+      radius: 0.48,
     },
     antiBandingGrain: 0.0078,
   },
@@ -600,17 +614,17 @@ export const MOODS: Record<MoodId, MoodPreset> = {
     practical: {
       // Warm amber-orange fire/lamp pools contrast crisply against cool cobalt moonlight
       color: "#ff9a38",
-      pointIntensity: 6.4,
+      pointIntensity: 5.8,
       pointDistance: 13,
       emissiveIntensity: 1.62,
     },
     grade: GRADES.night,
     gradeAmount: GRADE_STRENGTH.night,
     bloom: {
-      intensity: 0.58,
-      luminanceThreshold: 1.12,
-      luminanceSmoothing: 0.26,
-      radius: 0.66,
+      intensity: 0.48,
+      luminanceThreshold: 1.28,
+      luminanceSmoothing: 0.22,
+      radius: 0.48,
     },
     antiBandingGrain: 0.0082,
   },
@@ -1175,3 +1189,89 @@ export function createPracticalLight(
     },
   };
 }
+
+/** Clamps additive glow/flash sprite opacity so transient flashes never wash out the frame. */
+export function clampAdditiveGlowOpacity(opacity: number): number {
+  return THREE.MathUtils.clamp(opacity, 0, MAX_ADDITIVE_GLOW_OPACITY);
+}
+
+/**
+ * Creates a strictly exposure-capped transient event `PointLight` (fire, burst, spark, or
+ * electrical arc) clamped at `<= MAX_ADDITIVE_EVENT_LIGHT_INTENSITY` with quadratic physical
+ * decay so bright events illuminate nearby surfaces without flooding the whole viewport into
+ * solid yellow/orange/white soup.
+ */
+export function createCappedEventLight(
+  mood: MoodLike,
+  opts: PracticalLightOptions = {},
+): {
+  light: THREE.PointLight;
+  setPeakIntensity: (requested: number) => number;
+  update: (frame: number, fps?: number, envelope01?: number) => void;
+} {
+  const preset = getMoodPreset(mood);
+  let cappedPeak = THREE.MathUtils.clamp(
+    opts.intensity ?? Math.min(preset.practical.pointIntensity, MAX_ADDITIVE_EVENT_LIGHT_INTENSITY),
+    0,
+    MAX_ADDITIVE_EVENT_LIGHT_INTENSITY,
+  );
+  const light = new THREE.PointLight(
+    opts.color ?? preset.practical.color,
+    cappedPeak,
+    THREE.MathUtils.clamp(opts.distance ?? preset.practical.pointDistance, 2, 18),
+    Math.max(1.8, opts.decay ?? 2.0),
+  );
+  light.castShadow = false;
+
+  const flickerAmp = THREE.MathUtils.clamp(opts.flickerAmp ?? 0.12, 0, 0.25);
+  const seed = opts.seed ?? 43;
+
+  return {
+    light,
+    setPeakIntensity(requested: number) {
+      cappedPeak = THREE.MathUtils.clamp(requested, 0, MAX_ADDITIVE_EVENT_LIGHT_INTENSITY);
+      return cappedPeak;
+    },
+    update(frame: number, fps = 30, envelope01 = 1) {
+      const env = THREE.MathUtils.clamp(envelope01, 0, 1);
+      if (env <= 1e-4) {
+        light.intensity = 0;
+        return;
+      }
+      const t = frame / Math.max(1, fps);
+      const wave =
+        Math.sin(t * 8.1 + seed * 1.3) * 0.52 +
+        Math.sin(t * 15.7 + seed * 2.9) * 0.32 +
+        Math.sin(t * 24.3 + seed * 4.7) * 0.16;
+      light.intensity = THREE.MathUtils.clamp(
+        cappedPeak * env * (1 + wave * flickerAmp),
+        0,
+        MAX_ADDITIVE_EVENT_LIGHT_INTENSITY,
+      );
+    },
+  };
+}
+
+/**
+ * Guarantees that cool complementary shadow fill stays alive even during intense smoky or
+ * glowing action beats (e.g. cool indigo/slate shadow pockets opposing warm amber cores),
+ * preventing scenes from collapsing into mono-hue orange/grey haze.
+ */
+export function ensureComplementaryShadowFill(
+  hemiLight: THREE.HemisphereLight,
+  mood: MoodLike,
+  warmEventStrength01 = 0.5,
+): void {
+  const preset = getMoodPreset(mood);
+  const coolSky = new THREE.Color(preset.hemi.skyColor);
+  const coolGround = new THREE.Color(preset.hemi.groundColor);
+  // Nudge sky/ground fill subtly toward crisp slate-indigo as warm glow increases
+  const coolAnchorSky = new THREE.Color("#5674ad");
+  const coolAnchorGround = new THREE.Color("#1a2238");
+  const blend = THREE.MathUtils.clamp(warmEventStrength01 * 0.35, 0, 0.35);
+  hemiLight.color.copy(coolSky).lerp(coolAnchorSky, blend);
+  hemiLight.groundColor.copy(coolGround).lerp(coolAnchorGround, blend);
+  const floorInt = preset.id === "night" ? 0.24 : MIN_COMPLEMENTARY_SHADOW_FILL;
+  hemiLight.intensity = Math.max(hemiLight.intensity, floorInt);
+}
+

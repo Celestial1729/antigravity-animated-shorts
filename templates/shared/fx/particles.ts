@@ -17,7 +17,12 @@
  */
 import * as THREE from "three";
 import { fbm2D, NOINK_LAYER, seededRng } from "../materials/proceduralPBR";
-import { MAX_EMISSIVE_INTENSITY } from "../lighting/moods";
+import {
+  getMoodPreset,
+  MAX_ADDITIVE_GLOW_OPACITY,
+  MAX_EMISSIVE_INTENSITY,
+  type MoodLike,
+} from "../lighting/moods";
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smoothstep = (e0: number, e1: number, x: number) => {
@@ -458,7 +463,7 @@ export class ImpactBurstFX {
       this.flashMesh.position.copy(this.origin).add(new THREE.Vector3(0, 0.06 * this.scale, 0));
       this.flashMesh.quaternion.copy(camera.quaternion);
       this.flashMesh.scale.set(sz, sz, 1);
-      this.flashMat.opacity = clamp01(env * 0.9);
+      this.flashMat.opacity = Math.min(MAX_ADDITIVE_GLOW_OPACITY, clamp01(env * MAX_ADDITIVE_GLOW_OPACITY));
     } else {
       this.flashMesh.visible = false;
     }
@@ -802,3 +807,35 @@ export class ContinuousPlumeFX {
     }
   }
 }
+
+export type ContrastSmokePalette = {
+  /** Deep cool charcoal/indigo outer smoke plume tint (preserves silhouette depth & sky contrast). */
+  outerSmokeColor: string;
+  /** Mid-plume transitional soot tint. */
+  midSmokeColor: string;
+  /** Crisp localized hot core tint for small inner glow/ember cores (capped to HDR-safe opacity). */
+  hotCoreColor: string;
+  /** Safe max opacity for outer smoke puffs so background architecture remains readable. */
+  maxSmokeOpacity: number;
+  /** Safe max opacity for additive inner glow cores (<= MAX_ADDITIVE_GLOW_OPACITY). */
+  maxCoreGlowOpacity: number;
+};
+
+/**
+ * Returns a split-toned smoke & glowing-core palette calibrated to `mood` so fire, explosions,
+ * steam, or hazy beats retain dark cool charcoal/indigo smoke contrast around tight warm cores
+ * instead of flooding the frame with mono-hue orange/yellow soup.
+ */
+export function createContrastSmokePalette(mood: MoodLike): ContrastSmokePalette {
+  const preset = getMoodPreset(mood);
+  const darkCool = new THREE.Color(preset.hemi.groundColor).lerp(new THREE.Color("#1c2230"), 0.55);
+  const midCool = new THREE.Color(preset.fxAmbientTint).lerp(new THREE.Color("#313644"), 0.58);
+  return {
+    outerSmokeColor: `#${darkCool.getHexString()}`,
+    midSmokeColor: `#${midCool.getHexString()}`,
+    hotCoreColor: preset.practical.color,
+    maxSmokeOpacity: 0.44,
+    maxCoreGlowOpacity: Math.min(0.48, MAX_ADDITIVE_GLOW_OPACITY),
+  };
+}
+

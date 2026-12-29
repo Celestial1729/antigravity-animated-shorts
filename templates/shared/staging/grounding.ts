@@ -567,6 +567,14 @@ export type CrowdLayoutOptions = {
   maxLeanRad?: number;
   /** Animation cycle speed multiplier range `[min, max]` (default `[0.85, 1.18]`). */
   animSpeedRange?: [number, number];
+  /** Optional base wardrobe hex/color to jitter in HSL space so distant extras never look like identical dark pegs. */
+  basePaletteColor?: THREE.ColorRepresentation;
+  /** Maximum deterministic HSL hue variation in degrees (+/-, default 16 deg). */
+  hueJitterDeg?: number;
+  /** Maximum lightness variation (+/-, default 0.11). */
+  lightnessJitter?: number;
+  /** Number of discrete pose/stance variants to assign deterministically (default 4). */
+  poseVariantCount?: number;
 };
 
 export type CrowdUnitPlacement = {
@@ -580,8 +588,12 @@ export type CrowdUnitPlacement = {
   leanZ: number;
   heightScale: number;
   widthScale: number;
-  /** Subtle per-unit albedo tint multiplier (in linear RGB near 1.0) so crowds avoid clone uniformity. */
+  /** Subtle per-unit albedo tint with hue/saturation/lightness diversity (bans identical dark pegs). */
   colorTint: THREE.Color;
+  /** Deterministic HSL hue offset in degrees applied to this unit. */
+  hueShiftDeg: number;
+  /** Discrete pose/stance variant index in `[0 .. poseVariantCount - 1]`. */
+  poseVariantIndex: number;
   /** Deterministic phase offset in `[0, 2*PI)` for walk/idle/breathing/sway cycles. */
   animPhase: number;
   /** Deterministic speed multiplier so crowd motion never pulses in robotic lockstep. */
@@ -592,8 +604,8 @@ export type CrowdUnitPlacement = {
 
 /**
  * Generates deterministic, organically jittered crowd / background-extra placements grounded
- * strictly on `surface.getY(x, z)`. Prevents uniform grid "pegs" by varying spacing, scale,
- * yaw, lean, subtle wardrobe value/hue tint, and animation phase offsets.
+ * strictly on `surface.getY(x, z)`. Prevents uniform grid "pegs" by varying spacing, height/width
+ * scale, yaw, lean, HSL hue/value wardrobe diversity, pose variants, and animation phase offsets.
  */
 export function generateCrowdLayout(
   surface: GroundingSurface,
@@ -613,6 +625,14 @@ export function generateCrowdLayout(
   const [minScale, maxScale] = opts.scaleRange ?? [0.88, 1.14];
   const maxLean = opts.maxLeanRad ?? 0.06;
   const [minSpd, maxSpd] = opts.animSpeedRange ?? [0.85, 1.18];
+  const hueRangeDeg = Math.max(0, opts.hueJitterDeg ?? 16);
+  const lightRange = THREE.MathUtils.clamp(opts.lightnessJitter ?? 0.11, 0, 0.28);
+  const poseVariants = Math.max(1, Math.round(opts.poseVariantCount ?? 4));
+  const baseHsl = { h: 0, s: 0, l: 0 };
+  const hasBasePalette = opts.basePaletteColor !== undefined;
+  if (hasBasePalette) {
+    new THREE.Color(opts.basePaletteColor).getHSL(baseHsl);
+  }
 
   const placed: CrowdUnitPlacement[] = [];
   const maxAttempts = count * 24;
@@ -665,14 +685,25 @@ export function generateCrowdLayout(
     const heightScale = minScale + rng() * (maxScale - minScale);
     const widthScale = heightScale * (0.93 + rng() * 0.14);
 
-    // Subtle organic tint variation (warm/cool shift + slight brightness jitter)
-    const val = 0.86 + rng() * 0.24;
-    const warm = (rng() - 0.5) * 0.08;
-    const colorTint = new THREE.Color().setRGB(
-      THREE.MathUtils.clamp(val + warm, 0.72, 1.15),
-      THREE.MathUtils.clamp(val, 0.72, 1.15),
-      THREE.MathUtils.clamp(val - warm, 0.72, 1.15),
-    );
+    // Deterministic HSL hue/saturation/lightness variation so groups never read as identical dark pegs
+    const hueShiftDeg = (rng() * 2 - 1) * hueRangeDeg;
+    const colorTint = new THREE.Color();
+    if (hasBasePalette) {
+      const h = (baseHsl.h + hueShiftDeg / 360 + 1) % 1;
+      const s = THREE.MathUtils.clamp(baseHsl.s + (rng() * 2 - 1) * 0.14, 0.05, 0.92);
+      const l = THREE.MathUtils.clamp(baseHsl.l + (rng() * 2 - 1) * lightRange, 0.14, 0.85);
+      colorTint.setHSL(h, s, l);
+    } else {
+      const val = 0.84 + rng() * 0.28;
+      const hueRad = THREE.MathUtils.degToRad(hueShiftDeg * 3);
+      const shiftR = Math.cos(hueRad) * 0.08;
+      const shiftB = Math.sin(hueRad) * 0.08;
+      colorTint.setRGB(
+        THREE.MathUtils.clamp(val + shiftR, 0.68, 1.18),
+        THREE.MathUtils.clamp(val + (rng() - 0.5) * 0.06, 0.68, 1.18),
+        THREE.MathUtils.clamp(val + shiftB, 0.68, 1.18),
+      );
+    }
 
     placed.push({
       index: placed.length,
@@ -686,6 +717,8 @@ export function generateCrowdLayout(
       heightScale,
       widthScale,
       colorTint,
+      hueShiftDeg: Number(hueShiftDeg.toFixed(2)),
+      poseVariantIndex: Math.floor(rng() * poseVariants) % poseVariants,
       animPhase: rng() * Math.PI * 2,
       animSpeedMul: minSpd + rng() * (maxSpd - minSpd),
       unitSeed: Math.floor(rng() * 1_000_000) + 1,

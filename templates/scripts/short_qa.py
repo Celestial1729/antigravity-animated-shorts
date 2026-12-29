@@ -113,6 +113,13 @@ jitter_frames = [
 ]
 black = [i for i in range(n) if stats["mean"][i] < 0.04]
 white = [i for i in range(n) if stats["mean"][i] > 0.93 and i not in planned]
+# Blowout / mono-hue wash gate: reject frames where >20% of pixels blow out above 0.90 luma
+# or collapse into low-contrast bright mono-hue soup (std < 0.055 while bright)
+blown_frac = (L > 0.90).mean(1)
+blown_wash = [
+    i for i in range(n)
+    if i not in planned and (blown_frac[i] > 0.20 or (stats["mean"][i] > 0.35 and stats["std"][i] < 0.055))
+]
 frozen, run_start = [], None
 for i in range(len(diff)):
     if diff[i] < 0.02:
@@ -121,7 +128,25 @@ for i in range(len(diff)):
         if run_start is not None and i - run_start >= 12:
             frozen.append((run_start, i))
         run_start = None
+if au:
+    pcm = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", vid, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+        capture_output=True,
+    ).stdout
+    if len(pcm) >= 4 * 1600:
+        wav = np.frombuffer(pcm, dtype=np.float32)
+        head_rms = float(np.sqrt(np.mean(wav[:480] ** 2)))  # first 30ms
+        tail_rms = float(np.sqrt(np.mean(wav[-1920:] ** 2)))  # last 120ms
+        head_db = 20 * np.log10(max(head_rms, 1e-6))
+        tail_db = 20 * np.log10(max(tail_rms, 1e-6))
+        edge_flags = []
+        if head_db > -20.0:
+            edge_flags.append(f"HOT_OPENING({head_db:.1f} dBFS in first 30ms — risk of garbled first syllable)")
+        if tail_db > -22.0:
+            edge_flags.append(f"ABRUPT_END_CUT({tail_db:.1f} dBFS in final 120ms — risk of clipped final word)")
+        R.append("AUDIO_EDGES " + ("; ".join(edge_flags) if edge_flags else f"OK (open {head_db:.1f} dBFS, tail {tail_db:.1f} dBFS)"))
 R.append(f"FRAMES {n}; black {black[:20]}; unplanned white {white[:20]}; frozen spans >=12f {frozen[:20]}")
+R.append(f"BLOWN_WASH (>20% pixels >0.90 luma or mono-hue wash): {len(blown_wash)} frames {blown_wash[:30]}")
 R.append(f"POPS (unplanned frame-diff spikes > 3x local median): {pops[:40]}")
 R.append(f"PAN_JITTER_SHIMMER (unplanned 2nd-order motion spikes during pans): {len(jitter_frames)} frames {jitter_frames[:30]}")
 R.append(f"MOTION mean diff {diff.mean():.2f}; frames with diff<0.3 (held): {int((diff < 0.3).sum())} ({(diff < 0.3).mean() * 100:.0f}%)")

@@ -967,8 +967,41 @@ export function createPBRMaterial(opts: PBRMaterialOptions): THREE.MeshStandardM
   return mat;
 }
 
+/**
+ * Enforces anti-shimmer matte specular limits on dark or outlined surfaces (cloth, hair,
+ * headwear, dark stonework) so grazing directional key lights never produce flickering yellow
+ * or white specular sparkle pixels during camera moves.
+ */
+export function clampDarkSurfaceSpecular(
+  material: THREE.MeshStandardMaterial,
+  opts: {
+    minRoughness?: number;
+    maxEnvMapIntensity?: number;
+    maxNormalScale?: number;
+    stripRoughnessMap?: boolean;
+  } = {},
+): THREE.MeshStandardMaterial {
+  const minR = THREE.MathUtils.clamp(opts.minRoughness ?? 0.88, 0.72, 0.99);
+  const maxEnv = THREE.MathUtils.clamp(opts.maxEnvMapIntensity ?? 0.22, 0.0, 0.6);
+  const maxN = THREE.MathUtils.clamp(opts.maxNormalScale ?? 0.55, 0.0, 1.5);
+  material.roughness = Math.max(material.roughness, minR);
+  material.metalness = Math.min(material.metalness, 0.04);
+  material.envMapIntensity = Math.min(material.envMapIntensity ?? 1.0, maxEnv);
+  if (opts.stripRoughnessMap !== false) {
+    material.roughnessMap = null;
+  }
+  if (material.normalScale) {
+    material.normalScale.set(
+      Math.min(Math.abs(material.normalScale.x), maxN),
+      Math.min(Math.abs(material.normalScale.y), maxN),
+    );
+  }
+  material.needsUpdate = true;
+  return material;
+}
+
 // ============================================================================
-// 3B. MACRO-TO-MICRO BLENDED PROCEDURAL TERRAIN MATERIAL (SLOPE + ELEVATION)
+// 3B. MACRO-TO-MICRO BLENDED PROCEDURAL TERRAIN MATERIAL (DOMAIN-WARPED + ROTATED)
 // ============================================================================
 
 export type BlendedTerrainOptions = {
@@ -994,6 +1027,8 @@ export type BlendedTerrainOptions = {
   normalScale?: number;
   /** World size `[widthM, depthM]` to calibrate underlying micro rockStrata UV tiling. */
   worldSize?: [number, number];
+  /** Enforce dry matte rock roughness (default true — prevents glossy Fresnel glare on low-sun slopes). */
+  dryMatte?: boolean;
   /** Resolution of underlying micro rockStrata PBR textures (default 512). */
   size?: 256 | 512 | 1024;
   seed?: number;
@@ -1001,14 +1036,15 @@ export type BlendedTerrainOptions = {
 
 /**
  * Builds a universal multi-scale procedural terrain `MeshStandardMaterial` that blends
- * macro world-space noise, mid-scale slope/elevation geology, and micro PBR normal/roughness
- * detail. Wide landscapes read with authentic rocky strata and organic depth instead of
- * smooth plastic dunes or visibly tiled cobble grids.
+ * domain-warped macro slope/elevation geology with dual non-collinear rotated detail sampling
+ * (irrational scale ratio `1.0 : 2.71`) and micro PBR normal relief. Distant hills and slopes
+ * read organically with zero uniform diagonal ripple stripes or scattered blob artifacts.
  */
 export function createBlendedTerrainMaterial(
   opts: BlendedTerrainOptions = {},
 ): THREE.MeshStandardMaterial {
   const seed = opts.seed ?? 503;
+  const dryMatte = opts.dryMatte !== false;
   const set = createPBRTextureSet({
     preset: "rockStrata",
     size: opts.size ?? 512,
@@ -1026,9 +1062,10 @@ export function createBlendedTerrainMaterial(
     map: set.map,
     normalMap: set.normalMap,
     normalScale: new THREE.Vector2(nScale, nScale),
-    roughnessMap: set.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.03,
+    roughnessMap: dryMatte ? null : set.roughnessMap,
+    roughness: dryMatte ? 0.98 : 1.0,
+    metalness: dryMatte ? 0.0 : 0.03,
+    envMapIntensity: dryMatte ? 0.25 : 0.65,
   });
 
   const uniforms = {
@@ -1051,7 +1088,7 @@ export function createBlendedTerrainMaterial(
     },
   };
 
-  mat.customProgramCacheKey = () => "universal_blended_terrain_v3";
+  mat.customProgramCacheKey = () => "universal_blended_terrain_v4_domain_warp";
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -1086,6 +1123,10 @@ export function createBlendedTerrainMaterial(
         varying vec3 vTerrainWorldPos;
         varying vec3 vTerrainWorldNorm;
 
+        // Non-collinear rotation matrices break grid alignment and prevent diagonal ripple stripes
+        const mat2 TR_ROT_A = mat2(0.80, -0.60, 0.60, 0.80);
+        const mat2 TR_ROT_B = mat2(-0.52, -0.854, 0.854, -0.52);
+
         float trHash2(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
         }
@@ -1104,10 +1145,10 @@ export function createBlendedTerrainMaterial(
           float a = 0.5;
           for (int i = 0; i < 3; i++) {
             s += a * trNoise(p);
-            p = p * 2.03 + vec2(17.3, 9.1);
+            p = TR_ROT_A * p * 2.07 + vec2(17.3, 9.1);
             a *= 0.5;
           }
-          return s;
+          return s * 1.1428;
         }
         `,
       )
@@ -1117,22 +1158,40 @@ export function createBlendedTerrainMaterial(
         #include <map_fragment>
         {
           vec2 wp = vTerrainWorldPos.xz;
-          float macroN = trFbm(wp * uScaleParams.x);
-          float midN = trFbm(wp * uScaleParams.y + vec2(3.7, -5.2));
-          float strataN = trNoise(vec2(wp.x * uScaleParams.y * 0.45, vTerrainWorldPos.y * 0.38 + macroN * 2.4));
+          // Domain-warped world coordinates eliminate linear ridges and regular diagonal stripes
+          vec2 warp = vec2(
+            trFbm(wp * uScaleParams.x + vec2(1.7, -3.1)),
+            trFbm(TR_ROT_B * wp * uScaleParams.x + vec2(-5.4, 2.9))
+          ) - 0.5;
+          vec2 wpWarped = wp + warp * (1.4 / max(uScaleParams.y, 0.02));
+
+          float macroN = trFbm(TR_ROT_A * wpWarped * uScaleParams.x);
+          float midN = trFbm(TR_ROT_B * wpWarped * uScaleParams.y + vec2(3.7, -5.2));
+          // Irrational fine-detail frequency ratio (2.71x rotated) destroys any repeating tile rhythm
+          float fineN = trNoise(TR_ROT_A * wpWarped * (uScaleParams.y * 2.71) + warp * 2.5);
+          float strataN = trNoise(vec2(dot(wpWarped, vec2(0.73, 0.68)) * uScaleParams.y * 0.42, vTerrainWorldPos.y * 0.36 + macroN * 2.8));
 
           float upDot = abs(normalize(vTerrainWorldNorm).y);
-          float steepness = smoothstep(0.16, 0.52, 1.0 - upDot + (midN - 0.5) * 0.14);
-          float valleyT = smoothstep(uElevParams.x - 4.0, uElevParams.x + 7.0, vTerrainWorldPos.y + (macroN - 0.5) * 5.0);
+          float steepness = smoothstep(0.16, 0.54, 1.0 - upDot + (midN - 0.5) * 0.16);
+          float valleyT = smoothstep(uElevParams.x - 4.0, uElevParams.x + 7.0, vTerrainWorldPos.y + (macroN - 0.5) * 5.2);
           float crestT = smoothstep(uElevParams.y, max(uElevParams.y + 1.0, uElevParams.z), vTerrainWorldPos.y + (macroN - 0.5) * 6.0);
 
           vec3 baseTerrain = mix(uValleyCol, uMidCol, valleyT);
           baseTerrain = mix(baseTerrain, uCrestCol, crestT * 0.72);
           baseTerrain = mix(baseTerrain, uCliffCol, steepness * 0.88);
-          // Macro breakup + geological strata bands kill any visible UV tiling across wide vistas
-          float shadeBreak = 0.78 + macroN * 0.30 + (midN - 0.5) * 0.16 + (strataN - 0.5) * 0.12;
-          vec3 microGrain = clamp(diffuseColor.rgb / 0.38, 0.55, 1.48);
-          diffuseColor.rgb = baseTerrain * shadeBreak * mix(vec3(1.0), microGrain, 0.58);
+
+          // Blend native UV micro grain with rotated fine world detail so slopes never show parallel stripes
+          #ifdef USE_MAP
+            vec2 altUv = TR_ROT_B * vMapUv * 1.73 + warp * 0.35;
+            vec3 altGrain = texture2D(map, altUv).rgb;
+            vec3 blendedTex = mix(diffuseColor.rgb, altGrain, clamp(macroN, 0.18, 0.82));
+          #else
+            vec3 blendedTex = diffuseColor.rgb;
+          #endif
+
+          float shadeBreak = 0.78 + macroN * 0.26 + (midN - 0.5) * 0.15 + (fineN - 0.5) * 0.10 + (strataN - 0.5) * 0.10;
+          vec3 microGrain = clamp(blendedTex / 0.38, 0.60, 1.42);
+          diffuseColor.rgb = baseTerrain * shadeBreak * mix(vec3(1.0), microGrain, 0.54);
         }
         `,
       );

@@ -29,16 +29,23 @@ import {
 import { InkPass, InkOptions, markNoInk, noInkFallback, NOINK } from "../../bridge/ink";
 import { LensBlur, GrainEffect } from "../../bridge/lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH } from "../../bridge/grade";
-import { getMoodPreset, MoodLike, MoodPreset } from "../lighting/moods";
+import {
+  BLOOM_MAX_INTENSITY,
+  BLOOM_MAX_RADIUS,
+  BLOOM_MIN_LUMINANCE_THRESHOLD,
+  getMoodPreset,
+  MoodLike,
+  MoodPreset,
+} from "../lighting/moods";
 import { computeSubjectFocusDistance } from "../staging/camera";
 
 export { InkPass, markNoInk, noInkFallback, NOINK, LensBlur, GrainEffect, GradeEffect, SMAAEffect, SMAAPreset };
 
 export const POST_CHAIN_ORDER = [
   "3D Scene",
-  "Selective Ink Outlines (InkPass — depth-attenuated + rapid crease fade)",
+  "Selective Ink Outlines (InkPass — depth-attenuated + rapid crease fade + dark-surface soften)",
   "Thin-Lens Depth of Field (LensBlur pre -> main)",
-  "Selective HDR Bloom (BloomEffect ADD)",
+  "Selective HDR Bloom (BloomEffect ADD — clamped to true hot cores)",
   "Cinematic Tone Mapping (AgX / ACESFilmic)",
   "Split-Toned Color Grade / Contrast / Vignette (GradeEffect)",
   "Optional Morphological Anti-Aliasing (SMAAEffect)",
@@ -82,20 +89,32 @@ export type SelectiveBloomOptions = {
   radius?: number;
 };
 
+/** Clamps selective bloom inputs to universal HDR exposure ceilings so bright events never flood the frame. */
+export function clampSelectiveBloomOptions(opts: SelectiveBloomOptions = {}): Required<SelectiveBloomOptions> {
+  return {
+    intensity: THREE.MathUtils.clamp(opts.intensity ?? 0.40, 0, BLOOM_MAX_INTENSITY),
+    luminanceThreshold: Math.max(BLOOM_MIN_LUMINANCE_THRESHOLD, opts.luminanceThreshold ?? 1.30),
+    luminanceSmoothing: THREE.MathUtils.clamp(opts.luminanceSmoothing ?? 0.22, 0.08, 0.35),
+    levels: Math.min(6, Math.max(3, Math.round(opts.levels ?? 5))),
+    radius: THREE.MathUtils.clamp(opts.radius ?? 0.46, 0.15, BLOOM_MAX_RADIUS),
+  };
+}
+
 /**
  * Resolution-independent HDR-safe selective bloom (emissive sources, lamps, embers, & rim pops).
- * Pins its MIP pyramid base to 1920px height equivalent so glow radii match at 0.5x stills,
- * 1080x1920, and 1440x2560 supersampled renders. Uses `BlendFunction.ADD` (HDR-safe).
+ * Enforces high luminance threshold (>= 1.28), tight radius (<= 0.52), and modest strength (<= 0.55)
+ * so bright events stay locked to hot cores instead of washing sky, walls, and faces into mono-hue soup.
  */
 export function createSelectiveBloom(opts: SelectiveBloomOptions = {}): BloomEffect {
+  const safe = clampSelectiveBloomOptions(opts);
   const bloom = new BloomEffect({
     blendFunction: BlendFunction.ADD,
-    intensity: opts.intensity ?? 0.45,
-    luminanceThreshold: opts.luminanceThreshold ?? 1.15,
-    luminanceSmoothing: opts.luminanceSmoothing ?? 0.24,
+    intensity: safe.intensity,
+    luminanceThreshold: safe.luminanceThreshold,
+    luminanceSmoothing: safe.luminanceSmoothing,
     mipmapBlur: true,
-    levels: opts.levels ?? 6,
-    radius: opts.radius ?? 0.6,
+    levels: safe.levels,
+    radius: safe.radius,
   });
   const mip = bloom.mipmapBlurPass;
   const origSetSize = mip.setSize.bind(mip);
@@ -128,7 +147,7 @@ export type LockedPostStack = {
   readonly grade: GradeEffect;
   readonly smaa: SMAAEffect | null;
   readonly grain: GrainEffect;
-  /** Synchronizes ink distance/crease attenuation, bloom, grade, and anti-banding grain to a mood. */
+  /** Synchronizes ink distance/crease attenuation, clamped bloom, grade, and anti-banding grain to a mood. */
   applyMood: (mood: MoodLike) => MoodPreset;
   /** Pins thin-lens DOF focus directly onto `subjectWorldPos` along the camera's forward axis. */
   pinFocusToSubject: (camera: THREE.Camera, subjectWorldPos: THREE.Vector3, cInfPx: number) => number;
@@ -188,9 +207,10 @@ export function createLockedPostStack(
         creaseFadeNear: preset.fog.creaseFadeStart,
         creaseFadeFar: preset.fog.creaseFadeEnd,
       });
-      bloom.intensity = preset.bloom.intensity;
-      bloom.luminanceMaterial.threshold = preset.bloom.luminanceThreshold;
-      bloom.luminanceMaterial.smoothing = preset.bloom.luminanceSmoothing;
+      const safeBloom = clampSelectiveBloomOptions(preset.bloom);
+      bloom.intensity = safeBloom.intensity;
+      bloom.luminanceMaterial.threshold = safeBloom.luminanceThreshold;
+      bloom.luminanceMaterial.smoothing = safeBloom.luminanceSmoothing;
       grade.set(GRADES[preset.id] ?? preset.grade);
       grade.amount = GRADE_STRENGTH[preset.id] ?? preset.gradeAmount;
       if (opts.grainAmount === undefined) {

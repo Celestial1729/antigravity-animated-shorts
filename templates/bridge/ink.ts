@@ -57,20 +57,23 @@ export type InkOptions = {
   fogStart?: number; // m: distance where atmospheric fog starts softening ink
   fogSuppress?: number; // [0..1] how strongly distance fog suppresses ink opacity
   fogInk?: number; // [0..1] how far remaining fogged ink blends toward fog colour
+  /** Softens interior crease/grazing ink on very dark matte surfaces (cloth/headwear/hair) to kill pan speckle (default 0.55). */
+  darkEdgeSoften?: number;
 };
 
 const DEF: Required<InkOptions> = {
   // Selective ink separation + anti-shimmer distance attenuation:
   // crisp foreground hero/prop silhouettes, smoothly relaxed thresholds with view depth,
-  // and rapid interior architectural crease falloff so pans never crawl or strobe.
+  // rapid interior architectural crease falloff, and dark-surface edge softening so pans never crawl.
   color: "#05060a", strength: 1.0,
-  widthNear: 4.4, widthFar: 1.4, distNear: 5, distFar: 65, creaseScale: 0.68,
-  depthLo: 0.013, depthHi: 0.034, depthLoFar: 0.036, depthHiFar: 0.082,
-  angleLo: 38, angleHi: 55, angleLoFar: 56, angleHiFar: 74,
-  creaseFadeNear: 10, creaseFadeFar: 38,
-  concaveGain: 0.60,
+  widthNear: 4.2, widthFar: 1.35, distNear: 5, distFar: 65, creaseScale: 0.64,
+  depthLo: 0.015, depthHi: 0.038, depthLoFar: 0.038, depthHiFar: 0.086,
+  angleLo: 42, angleHi: 60, angleLoFar: 58, angleHiFar: 76,
+  creaseFadeNear: 9, creaseFadeFar: 34,
+  concaveGain: 0.58,
   farOpacity: 0.28, fadeNear: 36, fadeFar: 125,
   fogStart: 15, fogSuppress: 0.86, fogInk: 0.65,
+  darkEdgeSoften: 0.55,
 };
 
 const FS_VERT = /* glsl */ `
@@ -229,7 +232,9 @@ void main() {
   float distAtten = mix(1.0, farOpacity, t) * (1.0 - smoothstep(fadeNear, fadeFar, zc));
   float fogAtten = 1.0 - fogK * clamp(fogSuppress, 0.0, 1.0);
   float ink = max(eD, eN) * strength * distAtten * fogAtten;
-  gl_FragColor = vec4(ink, fogK, 0.0, 1.0);
+  // Store crease dominance (1.0 = interior normal crease, 0.0 = outer depth silhouette) in B channel
+  float isCrease = step(eD + 0.001, eN);
+  gl_FragColor = vec4(ink, fogK, isCrease, 1.0);
 }`;
 
 const COMP_FRAG = /* glsl */ `
@@ -239,7 +244,8 @@ uniform sampler2D tNormal;
 uniform vec2 texel;
 uniform vec3 inkColor;
 uniform vec3 fogColor;
-uniform float fogInk;   // how far fully fogged ink moves toward the fog colour (0.3)
+uniform float fogInk;          // how far fully fogged ink moves toward the fog colour (0.3)
+uniform float darkEdgeSoften;  // [0..1] softens interior crease speckles on very dark curved surfaces
 uniform int debug;
 varying vec2 vUv;
 float m(float x, float y) { return texture2D(tMask, vUv + vec2(x, y) * texel).r; }
@@ -250,6 +256,11 @@ void main() {
   vec4 c = texture2D(inputBuffer, vUv);
   if (debug == 1) { gl_FragColor = vec4(vec3(1.0 - a), 1.0); return; }               // mask only
   if (debug == 2) { gl_FragColor = vec4(texture2D(tNormal, vUv).xyz * 0.5 + 0.5, 1.0); return; } // world normals
+  // Soften noisy interior creases over very dark surfaces (cloth/headwear/hair) while preserving outer silhouettes
+  float isCrease = texture2D(tMask, vUv).b;
+  float surfLuma = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
+  float darkGuard = 1.0 - isCrease * clamp(darkEdgeSoften, 0.0, 0.9) * (1.0 - smoothstep(0.025, 0.14, surfLuma));
+  a *= darkGuard;
   // blend in display (gamma) space like Canvas2D does for the character drawings: coverage -> darkness is linear
   // on screen, so the measured line widths equal the coverage widths (a linear-light blend reads ~30 % thinner)
   float fk = texture2D(tMask, vUv).g;                       // fog amount of the line (max over the AA footprint)
@@ -346,6 +357,7 @@ export class InkPass extends Pass {
       inputBuffer: { value: null }, tMask: { value: this.maskRT.texture }, tNormal: { value: this.rt.texture },
       texel: { value: texel }, inkColor: { value: new THREE.Color(o.color) }, debug: { value: 0 },
       fogColor: { value: new THREE.Color() }, fogInk: { value: o.fogInk },
+      darkEdgeSoften: { value: o.darkEdgeSoften },
     });
     this.copyMat = fs(COPY_FRAG, { tSrc: { value: this.tmpRT.texture } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.maskMat);
@@ -353,7 +365,7 @@ export class InkPass extends Pass {
     this.fsScene.add(this.quad);
   }
 
-  /** live tuning, e.g. ink.set({ widthNear: 4.2, fogSuppress: 0.9, creaseFadeFar: 32 }) */
+  /** live tuning, e.g. ink.set({ widthNear: 4.2, fogSuppress: 0.9, creaseFadeFar: 32, darkEdgeSoften: 0.6 }) */
   set(options: InkOptions) {
     const u = this.maskMat.uniforms;
     const map: [keyof InkOptions, string][] = [["widthNear", "wNear"], ["widthFar", "wFar"], ["distNear", "dNear"], ["distFar", "dFar"],
@@ -369,6 +381,7 @@ export class InkPass extends Pass {
     if (options.angleHiFar !== undefined) u.cosHiFar.value = Math.cos((options.angleHiFar * Math.PI) / 180);
     if (options.color !== undefined) (this.compMat.uniforms.inkColor.value as THREE.Color).set(options.color);
     if (options.fogInk !== undefined) this.compMat.uniforms.fogInk.value = options.fogInk;
+    if (options.darkEdgeSoften !== undefined) this.compMat.uniforms.darkEdgeSoften.value = options.darkEdgeSoften;
   }
 
   override setDepthTexture(depthTexture: THREE.Texture) {
